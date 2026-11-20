@@ -12,10 +12,11 @@ import httpx
 import openpyxl
 from faker import Faker
 
+from app.core.config import get_settings
 from eval import degrade, generator
 from scripts.create_user import ensure_user
 
-OUT = Path(os.environ.get("DEMO_DIR", "/data/storage/demo"))
+OUT = Path(os.environ.get("DEMO_DIR") or Path(get_settings().storage_dir) / "demo")
 
 
 def demo_ledger(invs):
@@ -49,13 +50,17 @@ def demo_purchase_orders(invs):
     return p
 
 
-def main():
+def main(client=None, api_key=None):
+    """client is any httpx-style client whose base URL ends in /api/v1. The
+    command line talks to the running API over HTTP; the app's own "Load the
+    demo" button passes a client that calls the app in the same process."""
     ensure_user("nadia", "Nadia Rahman", "clerk", "demo-clerk")
     ensure_user("farhan", "Farhan Hossain", "approver", "demo-approver")
-    api = os.environ.get("API_URL", "http://api:8000/api/v1")
-    h = {"X-API-Key": os.environ.get("API_KEY", "local-dev-key")}
+    if client is None:
+        client = httpx.Client(base_url=os.environ.get("API_URL", "http://api:8000/api/v1"), timeout=300)
+    h = {"X-API-Key": api_key or os.environ.get("API_KEY", "local-dev-key")}
     # rendered PDFs carry a timestamp, so a second upload would not be caught as a duplicate
-    loaded = {d["filename"] for d in httpx.get(f"{api}/documents?limit=200", headers=h, timeout=30).json()["items"]}
+    loaded = {d["filename"] for d in client.get("/documents?limit=200", headers=h).json()["items"]}
     if "three_invoices.pdf" in loaded:
         print("The demo data is already loaded; nothing to upload.")
         print("demo users: nadia / demo-clerk (clerk), farhan / demo-approver (approver)")
@@ -96,28 +101,28 @@ def main():
         encoding="cp1252")
     files.append(csv)
 
-    ids = send(api, h, files)
-    wait(api, h, ids)
+    ids = send(client, h, files)
+    wait(client, h, ids)
 
-    tok = httpx.post(f"{api}/auth/login", headers=h, json={"username": "farhan", "password": "demo-approver"}).json()["token"]
+    tok = client.post("/auth/login", headers=h, json={"username": "farhan", "password": "demo-approver"}).json()["token"]
     boss = {**h, "Authorization": f"Bearer {tok}"}
     for name in ("inv0001.pdf", "inv0002.pdf"):
-        doc = next(d for d in httpx.get(f"{api}/documents?limit=50", headers=h).json()["items"] if d["filename"] == name)
-        inv = httpx.get(f"{api}/documents/{doc['id']}", headers=h).json()["invoices"][0]
+        doc = next(d for d in client.get("/documents?limit=50", headers=h).json()["items"] if d["filename"] == name)
+        inv = client.get(f"/documents/{doc['id']}", headers=h).json()["invoices"][0]
         if inv["status"] != "needs_review":
-            httpx.post(f"{api}/invoices/{inv['id']}/approve", headers=boss, json={})
+            client.post(f"/invoices/{inv['id']}/approve", headers=boss, json={})
 
     # same supplier as inv0001, a new invoice number and a different IBAN
     again = {**invs[1], "invoice_number": invs[1]["invoice_number"] + "-B", "iban": generator.iban(rng)}
     p = OUT / "new_bank_details.pdf"
     generator.render(again, p)
-    wait(api, h, send(api, h, [p]))
+    wait(client, h, send(client, h, [p]))
     print("demo users: nadia / demo-clerk (clerk), farhan / demo-approver (approver)")
 
 
-def send(api, h, files):
+def send(client, h, files):
     handles = [("files", (p.name, open(p, "rb"))) for p in files]
-    r = httpx.post(f"{api}/documents", files=handles, headers=h, timeout=300)
+    r = client.post("/documents", files=handles, headers=h)
     for _, (_, fh) in handles:
         fh.close()
     for row in r.json():
@@ -125,10 +130,10 @@ def send(api, h, files):
     return [row["document_id"] for row in r.json() if row.get("document_id")]
 
 
-def wait(api, h, ids, timeout=900):
+def wait(client, h, ids, timeout=900):
     end = time.time() + timeout
     while time.time() < end:
-        left = [i for i in ids if httpx.get(f"{api}/documents/{i}?detail=false", headers=h).json()["status"]
+        left = [i for i in ids if client.get(f"/documents/{i}?detail=false", headers=h).json()["status"]
                 in ("queued", "processing", "finalizing")]
         if not left:
             return
