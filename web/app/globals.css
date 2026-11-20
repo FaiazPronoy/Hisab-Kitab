@@ -2,94 +2,71 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* The accountant's file folder: manila paper, charcoal ink, one cobalt pen. */
 @theme {
-  --color-brand: var(--c-brand);
-  --color-brand-dark: var(--c-brand-dark);
-  --color-deep: #0b3b3c;
-  --color-coral: #ff6f59;
-  --color-accent: #d97706;
-  --color-accent-ink: var(--c-accent-ink);
+  --color-folder: var(--c-folder);
+  --color-sheet: var(--c-sheet);
+  --color-carbon: var(--c-carbon);
   --color-ink: var(--c-ink);
   --color-ink2: var(--c-ink2);
   --color-muted: var(--c-muted);
-  --color-faint: var(--c-faint);
-  --color-line: var(--c-line);
   --color-rule: var(--c-rule);
   --color-control: var(--c-control);
-  --color-ground: var(--c-ground);
-  --color-paper: var(--c-paper);
-  --color-active: var(--c-active);
-  --color-surface: var(--c-surface);
-  --color-sunken: var(--c-sunken);
-  --color-track: var(--c-track);
-  --color-good: var(--c-good);
-  --color-goodwash: var(--c-goodwash);
-  --color-bad: var(--c-bad);
-  --color-badwash: var(--c-badwash);
-  --color-badline: var(--c-badline);
-  --color-warnwash: var(--c-warnwash);
-  --color-warnline: var(--c-warnline);
-  --color-infowash: var(--c-infowash);
-  --color-plainwash: var(--c-plainwash);
-  --font-sans: var(--font-plex-sans), var(--font-bangla), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
+  --color-cobalt: var(--c-cobalt);
+  --color-cobalt-wash: var(--c-cobalt-wash);
+  --color-review: var(--c-review);
+  --color-review-wash: var(--c-review-wash);
+  --color-failed: var(--c-failed);
+  --color-failed-wash: var(--c-failed-wash);
+  --color-passed: var(--c-passed);
+  --color-passed-wash: var(--c-passed-wash);
+  --color-on-ink: var(--c-on-ink);
+  --font-sans: var(--hk-sans), var(--hk-bangla), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--hk-mono), var(--hk-bangla), ui-monospace, monospace;
+  --font-bangla: var(--hk-bangla), serif;
+  --radius-control: 2px;
+  --radius-sheet: 4px;
 }
 
 :root {
-  --c-brand: #0f766e;
-  --c-brand-dark: #115e59;
-  --c-accent-ink: #92400e;
-  --c-ink: #132221;
-  --c-ink2: #364846;
-  --c-muted: #4e605d;
-  --c-faint: #65746f;
-  --c-line: #dbe5e3;
-  --c-rule: #ebf1f0;
-  --c-control: #c6d4d1;
-  --c-ground: #f1f6f5;
-  --c-paper: #f6faf9;
-  --c-active: #e1ecea;
-  --c-surface: #ffffff;
-  --c-sunken: #e3ecea;
-  --c-track: #d5e1df;
-  --c-good: #0e4a26;
-  --c-goodwash: #e3f6ea;
-  --c-bad: #8a1c1f;
-  --c-badwash: #fdeceb;
-  --c-badline: #f3c9c6;
-  --c-warnwash: #fdf1dc;
-  --c-warnline: #f6dcae;
-  --c-infowash: #ddf0ec;
-  --c-plainwash: #eaf0ef;
+  --c-folder: #efe6d2;
+  --c-sheet: #fbf8f1;
+  --c-carbon: #f4eedf;
+  --c-ink: #24211c;
+  --c-ink2: #4a4438;
+  --c-muted: #5f584a;
+  --c-rule: #d8ccb1;
+  --c-control: #8c7f63;
+  --c-cobalt: #1f4fb8;
+  --c-cobalt-wash: #e3e9f7;
+  --c-review: #8a4b00;
+  --c-review-wash: #f6e7cc;
+  --c-failed: #a3241a;
+  --c-failed-wash: #f6dfd9;
+  --c-passed: #2e6430;
+  --c-passed-wash: #e1ebd7;
+  --c-on-ink: #efe6d2;
   color-scheme: light;
 }
 
 .dark {
-  --c-brand: #2aa898;
-  --c-brand-dark: #1b7f73;
-  --c-accent-ink: #f5b74e;
-  --c-ink: #e6f0ee;
-  --c-ink2: #c1d1ce;
-  --c-muted: #9fb2ae;
-  --c-faint: #8ba19c;
-  --c-line: #223231;
-  --c-rule: #1a2828;
-  --c-control: #355150;
-  --c-ground: #091313;
-  --c-paper: #162423;
-  --c-active: #1d3130;
-  --c-surface: #0f1c1c;
-  --c-sunken: #0b1717;
-  --c-track: #284040;
-  --c-good: #7ad7a0;
-  --c-goodwash: #12301f;
-  --c-bad: #f19a95;
-  --c-badwash: #3a1a1c;
-  --c-badline: #5c2a2c;
-  --c-warnwash: #3a2a10;
-  --c-warnline: #5c4316;
-  --c-infowash: #123330;
-  --c-plainwash: #1c2a29;
+  --c-folder: #1b1915;
+  --c-sheet: #24211c;
+  --c-carbon: #2c2922;
+  --c-ink: #ede5d3;
+  --c-ink2: #cfc6b2;
+  --c-muted: #a79e8a;
+  --c-rule: #3a3529;
+  --c-control: #857a62;
+  --c-cobalt: #8faef5;
+  --c-cobalt-wash: #22304f;
+  --c-review: #e3a85a;
+  --c-review-wash: #3a2d18;
+  --c-failed: #f08a7e;
+  --c-failed-wash: #3d201c;
+  --c-passed: #8cc98e;
+  --c-passed-wash: #1f2f1f;
+  --c-on-ink: #1b1915;
   color-scheme: dark;
 }
 
@@ -98,21 +75,68 @@ html {
 }
 
 body {
-  background: var(--color-ground);
+  background: var(--color-folder);
   color: var(--color-ink);
   font-family: var(--font-sans);
   font-size: 14px;
-  line-height: 20px;
+  line-height: 1.45;
+  font-feature-settings: "ss01";
+}
+
+:lang(bn) body,
+[lang="bn"] {
+  font-family: var(--font-sans);
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+  line-height: 1.2;
+}
+
+p,
+li,
+dd {
+  text-wrap: pretty;
+}
+
+@media (min-width: 640px) {
+  .prose-wide p {
+    text-align: justify;
+    hyphens: auto;
+  }
 }
 
 ::selection {
-  background: #ffd7cf;
-  color: #161b26;
+  background: var(--color-cobalt-wash);
+  color: var(--color-ink);
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-brand);
+  outline: 2px solid var(--color-cobalt);
   outline-offset: 2px;
+}
+
+a {
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+
+input,
+select,
+textarea {
+  caret-color: var(--color-cobalt);
+}
+
+input[type="checkbox"] {
+  accent-color: var(--color-ink);
+  width: 16px;
+  height: 16px;
+}
+
+* {
+  scrollbar-color: var(--color-control) transparent;
 }
 
 .num {
@@ -121,6 +145,7 @@ body {
   letter-spacing: -0.01em;
 }
 
+/* tables are ruled ledger paper: no corners on rows */
 .tbl {
   width: 100%;
   border-collapse: collapse;
@@ -128,16 +153,16 @@ body {
 
 .tbl th {
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--color-muted);
   text-align: left;
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--color-line);
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--color-ink);
   white-space: nowrap;
 }
 
 .tbl td {
-  padding: 12px 16px;
+  padding: 10px 12px;
   border-bottom: 1px solid var(--color-rule);
   vertical-align: top;
 }
@@ -147,7 +172,7 @@ body {
 }
 
 .tbl tbody tr:hover td {
-  background: var(--color-paper);
+  background: var(--color-carbon);
 }
 
 .tbl th.r,
@@ -156,17 +181,53 @@ body {
 }
 
 mark {
-  background: #ffd7cf;
-  color: #161b26;
-  border-radius: 2px;
+  background: var(--color-cobalt-wash);
+  color: var(--color-ink);
   padding: 0 1px;
 }
 
+/* page change: a short cross-fade of the working area */
+@keyframes hk-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.hk-page {
+  animation: hk-fade 160ms ease-out;
+}
+
+/* the one signature moment: the evidence box is drawn onto the page like a pen stroke */
+@keyframes hk-draw {
+  from {
+    transform: scaleX(0);
+    opacity: 0.4;
+  }
+}
+
+.hk-evidence {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: hk-draw 200ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+@keyframes hk-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.hk-spin {
+  animation: hk-spin 700ms linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    transition-duration: 0.01ms !important;
-    animation-duration: 0.01ms !important;
+  .hk-page,
+  .hk-evidence {
+    animation: none;
+  }
+
+  .hk-spin {
+    animation-duration: 2s;
   }
 }

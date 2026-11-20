@@ -1,11 +1,10 @@
 "use client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { Download } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useSession } from "@/components/Shell";
-import { Button, Card, Empty, ErrorNote, Loading, PageTitle, Panel, Spinner, inputCls } from "@/components/ui";
+import { Button, Empty, ErrorNote, Loading, PageTitle, Sheet, Spinner, inputCls } from "@/components/ui";
 import { api, raw } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 
@@ -77,11 +76,11 @@ export default function Payments() {
   return (
     <>
       <PageTitle title={t("Payments", "পেমেন্ট")} sub={t("Approved invoices that are not paid yet. The earliest due date is first.", "অনুমোদিত কিন্তু এখনো পরিশোধ হয়নি এমন ইনভয়েস। যার তারিখ আগে, সেটা আগে।")} />
-      {msg && <p className={`mb-4 rounded-lg border px-4 py-3 text-sm ${msg.bad ? "border-badline bg-badwash text-bad" : "border-line bg-goodwash text-good"}`} role="status">{msg.text}</p>}
+      {msg && <p className={`mb-4 rounded-[4px] border px-4 py-3 text-sm ${msg.bad ? "border-failed bg-failed-wash text-failed" : "border-rule bg-passed-wash text-passed"}`} role="status">{msg.text}</p>}
       {ready.isLoading ? <Loading rows={5} /> : ready.isError ? <ErrorNote retry={() => ready.refetch()}>{t("Could not load the invoices.", "ইনভয়েস লোড হয়নি।")}</ErrorNote>
-        : rows.length === 0 ? <Empty action={<Link href="/review" className="text-sm font-medium text-brand hover:underline">{t("Open the review list", "রিভিউ তালিকা খুলুন")}</Link>}>{t("No approved invoice is waiting to be paid.", "পরিশোধের অপেক্ষায় কোনো অনুমোদিত ইনভয়েস নেই।")}</Empty> : (
-        <Card>
-          <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3">
+        : rows.length === 0 ? <Empty action={<Link href="/review" className="text-sm font-medium text-cobalt hover:underline">{t("Open the review list", "রিভিউ তালিকা খুলুন")}</Link>}>{t("No approved invoice is waiting to be paid.", "পরিশোধের অপেক্ষায় কোনো অনুমোদিত ইনভয়েস নেই।")}</Empty> : (
+        <Sheet>
+          <div className="flex flex-wrap items-center gap-3 border-b border-rule px-4 py-3">
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={all} onChange={() => setPicked(all ? new Set() : new Set(rows.map((r) => r.id)))} className="h-4 w-4 accent-[var(--c-brand)]" />
               {chosen.length ? <span><span className="num">{chosen.length}</span> {t("selected", "টি বাছা")}</span> : <span className="text-muted">{t("Select all", "সব বাছুন")}</span>}
@@ -100,16 +99,16 @@ export default function Payments() {
             </div>
           </div>
           {(!approver || blocked.length > 0) && (
-            <div className="border-b border-line px-4 py-2.5 text-sm">
+            <div className="border-b border-rule px-4 py-2.5 text-sm">
               {!approver && <p className="text-muted">{t("You are signed in as a clerk. Only an approver can make payment files.", "আপনি ক্লার্ক হিসেবে আছেন। শুধু অনুমোদনকারী পেমেন্ট ফাইল বানাতে পারেন।")}</p>}
-              {blocked.length > 0 && <p className="text-accent-ink">{format === "pain001"
+              {blocked.length > 0 && <p className="text-review">{format === "pain001"
                 ? t(`${blocked.length} selected without an IBAN. Use CSV, or fix the account on the invoice.`, `${blocked.length}টিতে IBAN নেই। CSV ব্যবহার করুন, অথবা ইনভয়েসে অ্যাকাউন্ট ঠিক করুন।`)
                 : t(`${blocked.length} selected without a bank account.`, `${blocked.length}টিতে ব্যাংক অ্যাকাউন্ট নেই।`)}</p>}
             </div>
           )}
           <ul className="md:hidden">
             {rows.map((r) => (
-              <li key={r.id} className={clsx("flex items-start gap-3 border-b border-rule px-4 py-3 last:border-0", picked.has(r.id) && "bg-infowash")}>
+              <li key={r.id} className={clsx("flex items-start gap-3 border-b border-rule px-4 py-3 last:border-0", picked.has(r.id) && "bg-cobalt-wash")}>
                 <input type="checkbox" checked={picked.has(r.id)} onChange={() => toggle(r.id)} aria-label={t(`Pay ${r.supplier_name} ${r.invoice_number}`, `${r.supplier_name} ${r.invoice_number} পরিশোধ`)} className="mt-1 h-5 w-5 accent-[var(--c-brand)]" />
                 <span className="min-w-0 flex-1">
                   <span className="flex items-baseline gap-3">
@@ -126,12 +125,12 @@ export default function Payments() {
               <thead><tr><th className="w-10"><span className="sr-only">{t("Select", "বাছুন")}</span></th><th>{t("Supplier", "সরবরাহকারী")}</th><th>{t("Invoice", "ইনভয়েস")}</th><th>{t("Due", "শেষ তারিখ")}</th><th>{t("Account", "অ্যাকাউন্ট")}</th><th>{t("Approved by", "অনুমোদন করেছেন")}</th><th className="r">{t("Amount", "পরিমাণ")}</th></tr></thead>
               <tbody>
                 {rows.map((r) => (
-                  <tr key={r.id} className={clsx(picked.has(r.id) && "[&>td]:bg-infowash")}>
+                  <tr key={r.id} className={clsx(picked.has(r.id) && "[&>td]:bg-cobalt-wash")}>
                     <td><input type="checkbox" checked={picked.has(r.id)} onChange={() => toggle(r.id)} aria-label={t(`Pay ${r.supplier_name} ${r.invoice_number}`, `${r.supplier_name} ${r.invoice_number} পরিশোধ`)} className="h-4 w-4 accent-[var(--c-brand)]" /></td>
-                    <td><Link href={`/invoices/${r.id}`} className="font-medium hover:text-brand hover:underline">{r.supplier_name || t("Unknown supplier", "অজানা সরবরাহকারী")}</Link></td>
+                    <td><Link href={`/invoices/${r.id}`} className="font-medium hover:text-cobalt hover:underline">{r.supplier_name || t("Unknown supplier", "অজানা সরবরাহকারী")}</Link></td>
                     <td className="num text-[13px]">{r.invoice_number || "-"}</td>
                     <td className="num whitespace-nowrap text-[13px]">{r.due_date || "-"}</td>
-                    <td className="num text-[13px]">{r.account || <span className="font-sans text-accent-ink">{t("none", "নেই")}</span>}{r.account && !r.iban && <span className="ml-1 font-sans text-xs text-muted">{t("not IBAN", "IBAN নয়")}</span>}</td>
+                    <td className="num text-[13px]">{r.account || <span className="font-sans text-review">{t("none", "নেই")}</span>}{r.account && !r.iban && <span className="ml-1 font-sans text-xs text-muted">{t("not IBAN", "IBAN নয়")}</span>}</td>
                     <td className="text-muted">{r.approved_by || "-"}</td>
                     <td className="r num whitespace-nowrap">{r.total ?? "-"} <span className="text-xs text-muted">{r.currency}</span></td>
                   </tr>
@@ -139,10 +138,10 @@ export default function Payments() {
               </tbody>
             </table>
           </div>
-        </Card>
+        </Sheet>
       )}
 
-      <Panel title={t("Payment files", "পেমেন্ট ফাইল")} meta={batches.data?.length ? `${batches.data.length}` : undefined} className="mt-6">
+      <Sheet title={t("Payment files", "পেমেন্ট ফাইল")} meta={batches.data?.length ? `${batches.data.length}` : undefined} className="mt-6">
         {!batches.data?.length ? <p className="px-4 py-4 text-sm text-muted">{t("No payment files yet.", "এখনো কোনো পেমেন্ট ফাইল নেই।")}</p> : (
           <ul>
             {batches.data.map((b) => (
@@ -151,12 +150,12 @@ export default function Payments() {
                 <span className="text-muted">{t(`${b.invoice_count} ${b.invoice_count === 1 ? "payment" : "payments"}`, `${b.invoice_count}টি পেমেন্ট`)}</span>
                 <span className="num">{Object.entries(b.totals).map(([c, v]) => `${v} ${c}`).join(", ")}</span>
                 <span className="text-muted">{b.created_by}, {new Date(b.created_at).toLocaleString()}</span>
-                <Button variant="ghost" onClick={() => download(b.id, b.filename)} aria-label={t(`Download ${b.filename}`, `${b.filename} ডাউনলোড`)}><Download size={15} aria-hidden /> {t("Download", "ডাউনলোড")}</Button>
+                <Button variant="secondary" onClick={() => download(b.id, b.filename)} aria-label={t(`Download ${b.filename}`, `${b.filename} ডাউনলোড`)}>{t("Download", "ডাউনলোড")}</Button>
               </li>
             ))}
           </ul>
         )}
-      </Panel>
+      </Sheet>
     </>
   );
 }

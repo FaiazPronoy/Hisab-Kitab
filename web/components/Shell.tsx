@@ -27,12 +27,13 @@ export default function Shell({ children }: { children: ReactNode }) {
   }, [session, onLogin, path, router]);
 
   if (onLogin) return <main id="main">{children}</main>;
-  if (!session) return <div className="min-h-screen bg-ground" aria-busy="true" />;
+  if (!session) return <div className="min-h-screen bg-folder" aria-busy="true" />;
   return (
     <>
       <Nav session={session} />
-      <div className="lg:pl-60">
-        <main id="main" className="mx-auto max-w-[1180px] px-4 pt-6 pb-16 sm:px-8 lg:pt-9">{children}</main>
+      <div className="lg:pl-56">
+        {/* keyed by path so each page change runs the short cross-fade */}
+        <main id="main" key={path} className="hk-page mx-auto max-w-[1200px] px-4 pt-6 pb-16 sm:px-8 lg:pt-10">{children}</main>
       </div>
     </>
   );

@@ -1,2 +1,2 @@
 /** @type {import('next').NextConfig} */
-export default { output: "standalone", reactStrictMode: true };
+export default { output: "standalone", reactStrictMode: true, devIndicators: false };

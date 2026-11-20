@@ -33,6 +33,7 @@ export const eventsUrl = (docId: string) => `${API}/documents/${docId}/events?ap
 export type Doc = {
   id: string; filename: string; kind: string; role?: string | null; status: string; page_count: number; pages_done: number;
   pages_failed: number; error_code: string | null; error_message: string | null; created_at: string;
+  source?: string | null; sender?: string | null;
   pages?: { page_no: number; status: string; source: string | null; reason: string | null; ocr_conf: number | null }[];
   invoices?: InvoiceSummary[];
 };

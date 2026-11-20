@@ -38,6 +38,8 @@ const STATUS: Record<string, [string, string]> = {
   rejected: ["rejected", "বাতিল"], ledger: ["ledger row", "লেজার সারি"], po: ["purchase order", "ক্রয় আদেশ"],
   matched: ["matched", "মিলেছে"], error: ["error", "ত্রুটি"], warning: ["warning", "সতর্কতা"], critical: ["critical", "গুরুতর"],
   info: ["info", "তথ্য"], pending: ["pending", "বাকি"], extracted: ["read", "পড়া হয়েছে"],
+  paid: ["paid", "পরিশোধিত"], draft: ["planned", "পরিকল্পিত"], file_made: ["bank file made", "ব্যাংক ফাইল তৈরি"],
+  overdue: ["overdue", "মেয়াদোত্তীর্ণ"], changed: ["changed", "বদলেছে"], unconfirmed: ["not confirmed", "নিশ্চিত নয়"],
 };
 export function statusLabel(value: string, lang: Lang) {
   const parts = value.split(" ");
@@ -53,7 +55,7 @@ const FIELDS: Record<string, [string, string]> = {
   supplier_name: ["Supplier", "সরবরাহকারী"], customer_name: ["Customer", "ক্রেতা"], po_number: ["PO number", "ক্রয় আদেশ নম্বর"],
   currency: ["Currency", "মুদ্রা"], subtotal: ["Subtotal", "উপমোট"], discount: ["Discount", "ছাড়"], shipping: ["Shipping", "পরিবহন"],
   tax: ["Tax", "ট্যাক্স"], total: ["Total", "মোট"], bank_account: ["Bank account", "ব্যাংক অ্যাকাউন্ট"], status: ["Status", "অবস্থা"],
-  payment: ["Payment", "পেমেন্ট"],
+  payment: ["Payment", "পেমেন্ট"], supplier_bin: ["Seller BIN", "বিক্রেতার BIN"], note: ["Note", "নোট"],
 };
 export function fieldLabel(k: string, lang: Lang) {
   const f = FIELDS[k];
@@ -80,6 +82,8 @@ const RULES_BN: Record<string, string> = {
   NEW_SUPPLIER: "এই সরবরাহকারীর প্রথম ইনভয়েস, মিলিয়ে দেখার মতো আগের কিছু নেই।",
   PO_UNKNOWN: "ইনভয়েসের ক্রয় আদেশটি আপলোড করা তালিকায় নেই।", PO_SUPPLIER: "ক্রয় আদেশটি অন্য সরবরাহকারীর।",
   PO_CURRENCY: "ক্রয় আদেশটি অন্য মুদ্রায়।", PO_OVER: "এই ক্রয় আদেশের সব ইনভয়েস মিলিয়ে অনুমোদিত টাকার চেয়ে বেশি।",
+  VAT_RATE_BD: "ভ্যাটের হার বাংলাদেশের কোনো হার নয় (১৫%, ১০%, ৭.৫%, ৫%)।",
+  BIN_MISSING: "মূসক-৬.৩ চালানে বিক্রেতার BIN থাকতে হয়, পাওয়া যায়নি।", BIN_INVALID: "বিক্রেতার BIN ১৩ অঙ্কের নয়।",
 };
 export const ruleText = (code: string, en: string, lang: Lang) => (lang === "bn" && RULES_BN[code]) || en;
 

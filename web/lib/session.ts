@@ -1,4 +1,4 @@
-export type Session = { token: string; name: string; role: "clerk" | "approver"; username: string; approval_limit: number };
+export type Session = { token: string; name: string; role: "clerk" | "approver"; username: string; approval_limit: number | null; is_admin?: boolean };
 const KEY = "docintel.session";
 
 export function getSession(): Session | null {
@@ -18,8 +18,13 @@ export function setSession(s: Session | null) {
   window.dispatchEvent(new Event("docintel-session"));
 }
 
+export function isDark() {
+  return document.documentElement.classList.contains("dark");
+}
+
 export function toggleTheme() {
   const dark = document.documentElement.classList.toggle("dark");
-  try { localStorage.setItem("docintel.theme", dark ? "dark" : "light"); } catch {}
+  try { localStorage.setItem("hk.theme", dark ? "dark" : "light"); } catch {}
+  window.dispatchEvent(new Event("hk-theme"));
   return dark;
 }
