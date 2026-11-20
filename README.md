@@ -181,16 +181,18 @@ A clerk corrects invoices and approves those under 10,000. Larger invoices and c
 
 ## Run it
 
-You need **Docker Desktop** (with WSL 2 on Windows), about 6 GB of disk and 4 GB of memory for Docker.
+You need **Docker Desktop** (with WSL 2 on Windows). The `api` and `web` images are prebuilt on GitHub Container Registry, so the first start downloads them instead of building.
 
-- **Windows:** double-click `RUN-HisabKitab.bat`. It starts Docker if needed, writes `.env`, builds and starts the containers, loads the demo data and opens the app. The first run takes about 10 minutes.
+- **Windows:** double-click `RUN-HisabKitab.bat`. It starts Docker if needed, writes `.env`, pulls and starts the containers, loads the demo data and opens the app.
 - **By hand:**
 
 ```bash
 cp .env.example .env
-docker compose up -d --build
+docker compose up -d
 make seed
 ```
+
+The default setup is the light one: Postgres, Redis, the API, one worker that reads every queue, and the web app. `docker compose --profile full up -d` adds a second worker for large scans; set `WORKER_CONCURRENCY=2` with it when Docker has 4 GB or more. If the images cannot be pulled, Compose builds them from source, which takes about 10 minutes.
 
 Open <http://localhost:3000>. API docs are at <http://localhost:8000/docs> (key `local-dev-key` in the `X-API-Key` header). Stop everything with `docker compose down`.
 

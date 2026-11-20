@@ -2,7 +2,7 @@ DC = docker compose
 RUN = $(DC) run --rm api
 
 up:
-	$(DC) up -d --build
+	$(DC) up -d
 
 down:
 	$(DC) down

@@ -39,13 +39,6 @@ if errorlevel 1 (
 )
 :docker_ok
 
-rem with less than about 3.5 GB for Docker, one worker process instead of two keeps it from running out of memory
-for /f %%m in ('powershell -NoProfile -Command "[int]((docker info --format '{{.MemTotal}}')/1MB)"') do set "MEMMB=%%m"
-if defined MEMMB if %MEMMB% LSS 3500 (
-  set "WORKER_CONCURRENCY=1"
-  echo       Docker has %MEMMB% MB of memory, so the worker runs one task at a time.
-)
-
 if not exist ".env" (
   echo       Writing a local .env from .env.example ...
   copy /y ".env.example" ".env" >nul
@@ -64,10 +57,11 @@ for %%p in (3000 8000) do (
   )
 )
 
-echo [2/5] Building and starting the containers ...
-echo       The first run downloads and builds images, about 10 minutes.
-rem one image at a time is slower but fits in less memory
-docker compose build api && docker compose build web && docker compose up -d
+echo [2/5] Downloading and starting the containers ...
+echo       The first run downloads ready-made images. If they cannot be
+echo       downloaded, they are built here instead, which takes about 10 minutes.
+docker compose pull --ignore-pull-failures
+docker compose up -d
 if errorlevel 1 (
   echo.
   echo [X] The containers did not start. See the error above.

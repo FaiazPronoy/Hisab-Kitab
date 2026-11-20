@@ -1,8 +1,22 @@
 name: docintel
 
+# The default setup is the light one: postgres, redis, the API, one worker
+# that reads every queue and runs the scheduler, and the web app. It is meant
+# to fit in about 2 GB. `docker compose --profile full up -d` adds a second worker for
+# large scans.
+#
+# The api and web images are pulled from GitHub Container Registry. When they
+# cannot be pulled, Compose builds them from source instead.
+
 x-backend: &backend
-  image: docintel-backend
+  image: ghcr.io/faiazpronoy/hisab-kitab-api:${HK_TAG:-latest}
+  build:
+    context: .
+    dockerfile: backend/Dockerfile
+    args:
+      DEV: "1"
   env_file: .env
+  # the source folders are mounted so a change in the clone shows without a rebuild
   volumes:
     - storage:/data/storage
     - ./backend/app:/app/app
@@ -43,11 +57,6 @@ services:
 
   api:
     <<: *backend
-    build:
-      context: .
-      dockerfile: backend/Dockerfile
-      args:
-        DEV: "1"
     ports:
       - "8000:8000"
     healthcheck:
@@ -55,33 +64,26 @@ services:
       interval: 5s
       retries: 30
 
+  # one process, every queue, and the scheduler (-B) for the stuck-job sweep
   worker:
     <<: *backend
-    pull_policy: never
-    mem_limit: 2g
-    command: celery -A app.workers.celery_app worker -Q ingest,ocr,extract,index --concurrency=${WORKER_CONCURRENCY:-2} --loglevel=INFO
+    mem_limit: 1500m
+    command: celery -A app.workers.celery_app worker -B -Q ingest,ocr,extract,index,ocr_heavy --concurrency=${WORKER_CONCURRENCY:-1} --loglevel=INFO
     depends_on:
       api:
         condition: service_healthy
 
   worker-heavy:
     <<: *backend
-    pull_policy: never
+    profiles: ["full"]
     mem_limit: 2g
     command: celery -A app.workers.celery_app worker -Q ocr_heavy --concurrency=1 --loglevel=INFO
     depends_on:
       api:
         condition: service_healthy
 
-  beat:
-    <<: *backend
-    pull_policy: never
-    command: celery -A app.workers.celery_app beat --loglevel=INFO
-    depends_on:
-      api:
-        condition: service_healthy
-
   web:
+    image: ghcr.io/faiazpronoy/hisab-kitab-web:${HK_TAG:-latest}
     build:
       context: ./web
       args:
