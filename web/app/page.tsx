@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { api, eventsUrl, type Doc, type InvoiceSummary } from "@/lib/api";
 import { Button, Money, PageTitle, Sheet, Spinner, Status, linkCls } from "@/components/ui";
-import { bnNum, useLang } from "@/lib/i18n";
+import { bnNum, ruleText, useLang } from "@/lib/i18n";
+import { PageTop } from "@/components/bits";
 
 type Row = { key: string; filename: string; id?: string; status: string; error?: string | null; doc?: Doc };
 type System = { extractor: { name: "rules" | "gemini"; model: string | null }; receipts: { rules: number; gemini: number; of: number };
@@ -59,7 +60,7 @@ function UploadRow({ row, update }: { row: Row; update: (r: Partial<Row>) => voi
 
 /** one plain sentence: which extractor reads the invoices and what that means on real documents */
 function Extractor({ sys }: { sys: System }) {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const r = sys.receipts;
   if (sys.extractor.name === "gemini") {
     return <p className="text-sm text-ink2">{t(`Reading with Gemini (${sys.extractor.model}). On 40 real shop receipts it got company, date and total all right on ${r.gemini} of ${r.of}.`,
@@ -68,7 +69,7 @@ function Extractor({ sys }: { sys: System }) {
   return (
     <p className="text-sm text-ink2">
       {t(`Reading with the offline rules, because no Gemini key is set. They read printed labels: on 40 real shop receipts they got company, date and total all right on ${r.rules} of ${r.of}, where Gemini got ${r.gemini}. `,
-        `Gemini কী নেই, তাই অফলাইন নিয়ম দিয়ে পড়া হচ্ছে। এগুলো ছাপা লেবেল খোঁজে: ৪০টি আসল দোকানের রসিদে কোম্পানি, তারিখ আর মোট তিনটিই ঠিক পেয়েছে ${r.of}টির ${r.rules}টিতে, যেখানে Gemini পেয়েছে ${r.gemini}টিতে। `)}
+        `Gemini কী নেই, তাই অফলাইন নিয়ম দিয়ে পড়া হচ্ছে। এগুলো ছাপা লেবেল খোঁজে: ৪০টি আসল দোকানের রসিদে কোম্পানি, তারিখ আর মোট তিনটিই ঠিক পেয়েছে ${bnNum(r.of, lang)}টির ${bnNum(r.rules, lang)}টিতে, যেখানে Gemini পেয়েছে ${bnNum(r.gemini, lang)}টিতে। `)}
       <a className={linkCls} href="https://github.com/FaiazPronoy/Hisab-Kitab#use-gemini-for-real-documents" target="_blank" rel="noreferrer">{t("How to add a free key", "বিনামূল্যের কী যোগ করার নিয়ম")}</a>
     </p>
   );
@@ -92,54 +93,96 @@ function Welcome({ sys }: { sys: System }) {
     <section className="max-w-[46rem] py-6" aria-labelledby="welcome-h">
       <h1 id="welcome-h" className="text-[30px] font-semibold tracking-[-0.025em]">{t("Nothing has arrived yet.", "এখনো কিছু আসেনি।")}</h1>
       <p className="mt-3 max-w-[56ch] text-base text-ink2">
-        {t("Hisab Kitab reads supplier invoices and checks every value against the page. Doubtful invoices wait here for a person; approved ones are paid and exported.",
-          "হিসাব কিতাব সরবরাহকারীর ইনভয়েস পড়ে আর প্রতিটি মান পাতার সাথে মিলিয়ে দেখে। সন্দেহজনকগুলো এখানে মানুষের জন্য অপেক্ষা করে; অনুমোদিতগুলোর পেমেন্ট আর হিসাবে তোলা হয়।")}
+        {t("Invoices that arrive by upload or email land here. Hisab Kitab reads each one, checks every value against its page, and keeps the doubtful ones for a reviewer.",
+          "আপলোড বা ইমেইলে আসা ইনভয়েস এখানে আসে। হিসাব কিতাব প্রতিটি পড়ে, প্রতিটি মান তার পাতার সাথে মিলিয়ে দেখে, আর সন্দেহজনকগুলো রিভিউয়ারের জন্য রাখে।")}
       </p>
       <div className="mt-6 flex flex-wrap items-center gap-4">
         <Button onClick={start} pending={loading}>{loading ? t("Loading the demo batch", "ডেমো ব্যাচ লোড হচ্ছে") : t("Load the demo batch", "ডেমো ব্যাচ লোড করুন")}</Button>
         <span className="text-[13px] text-muted">{t("13 files: clean, scanned, broken, a wrong total, new bank details, a ledger and purchase orders.", "১৩টি ফাইল: পরিষ্কার, স্ক্যান, ভাঙা, ভুল যোগফল, নতুন ব্যাংক তথ্য, লেজার আর ক্রয় আদেশ।")}</span>
       </div>
-      {loading && <p className="mt-3 text-sm text-ink2" role="status">{t("Reading the files. This takes about a minute; the page fills in by itself.", "ফাইলগুলো পড়া হচ্ছে। প্রায় এক মিনিট লাগে; পাতা নিজেই ভরে যাবে।")}</p>}
+      {loading && <p className="mt-3 text-sm text-ink2" role="status">{t("Reading 13 files. The pile fills in as each one is finished.", "১৩টি ফাইল পড়া হচ্ছে। প্রতিটি শেষ হলেই স্তূপে যোগ হবে।")}</p>}
       {(err || sys.demo.error) && <p className="mt-3 text-sm text-failed" role="alert">{err || sys.demo.error}</p>}
       <div className="mt-8 border-t border-rule pt-4"><Extractor sys={sys} /></div>
     </section>
   );
 }
 
-function Waiting() {
+function problemLine(i: InvoiceSummary, t: (en: string, bn: string) => string, lang: "en" | "bn") {
+  const bad = (i.findings.critical || 0) + (i.findings.error || 0);
+  const warn = i.findings.warning || 0;
+  if (bad) return <span className="text-failed">{t(`${bad} ${bad === 1 ? "error" : "errors"}`, `${bnNum(bad, lang)}টি ত্রুটি`)}{warn ? t(`, ${warn} to check`, `, ${bnNum(warn, lang)}টি দেখার`) : ""}</span>;
+  return <span className="text-review">{t(`${warn} to check`, `${bnNum(warn, lang)}টি দেখার`)}</span>;
+}
+
+/** the review pile: the invoice on top is shown as its own first page, the rest sit under it */
+function Pile() {
   const { t, lang } = useLang();
-  const q = useQuery({ queryKey: ["queue"], queryFn: () => api<InvoiceSummary[]>("/review-queue?limit=200"), refetchInterval: 5000 });
+  const q = useQuery({ queryKey: ["queue"], queryFn: () => api<(InvoiceSummary & { filename?: string })[]>("/review-queue?limit=200"), refetchInterval: 5000 });
   const rows = q.data || [];
+  if (q.isLoading) return <Sheet><p className="px-4 py-4 text-sm text-muted">{t("Loading", "লোড হচ্ছে")}</p></Sheet>;
+  if (q.isError) return <Sheet><p className="px-4 py-4 text-sm text-failed">{t("The review list did not load.", "রিভিউ তালিকা লোড হয়নি।")} <button type="button" className="underline" onClick={() => q.refetch()}>{t("Try again", "আবার চেষ্টা")}</button></p></Sheet>;
+  if (!rows.length) return <Sheet><p className="px-5 py-6 text-base text-ink2">{t("The pile is empty. Every invoice that came in passed its checks or has been approved.", "স্তূপ খালি। যত ইনভয়েস এসেছে, সব যাচাই পাস করেছে বা অনুমোদিত।")}</p></Sheet>;
+  const [top, ...rest] = rows;
+  return <PileView top={top} rest={rest} all={rows.length} />;
+}
+
+function PileView({ top, rest, all }: { top: InvoiceSummary & { filename?: string }; rest: (InvoiceSummary & { filename?: string })[]; all: number }) {
+  const { t, lang } = useLang();
+  // the problem the reviewer should look at first, marked on the page like a pen would
+  const detail = useQuery({ queryKey: ["inv", top.id], queryFn: () => api<any>(`/invoices/${top.id}`) });
+  const order = ["critical", "error", "warning", "info"];
+  const first = (detail.data?.findings_list || []).filter((f: any) => f.field && detail.data.fields?.[f.field]?.bbox)
+    .sort((a: any, b: any) => order.indexOf(a.severity) - order.indexOf(b.severity))[0];
+  const box: number[] | undefined = first ? detail.data.fields[first.field].bbox : undefined;
   return (
-    <Sheet title={t("Waiting for a person", "মানুষের অপেক্ষায়")} meta={q.data ? bnNum(rows.length, lang) : undefined}
-      right={rows.length > 6 ? <Link href="/review" className={linkCls}>{t("All of them", "সবগুলো")}</Link> : null}>
-      {q.isLoading ? <p className="px-4 py-4 text-sm text-muted">{t("Loading", "লোড হচ্ছে")}</p>
-        : q.isError ? <p className="px-4 py-4 text-sm text-failed">{t("Could not load the list.", "তালিকা লোড হয়নি।")} <button type="button" className="underline" onClick={() => q.refetch()}>{t("Try again", "আবার চেষ্টা")}</button></p>
-        : rows.length === 0 ? <p className="px-4 py-4 text-sm text-ink2">{t("Nobody needs to look at anything. Every invoice passed its checks.", "কিছু দেখার দরকার নেই। সব ইনভয়েস যাচাই পাস করেছে।")}</p> : (
-        <ul>
-          {rows.slice(0, 6).map((i) => {
-            const bad = (i.findings.critical || 0) + (i.findings.error || 0);
-            return (
-              <li key={i.id} className="border-b border-rule last:border-0">
-                <Link href={`/invoices/${i.id}`} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 px-4 py-2.5 no-underline hover:bg-carbon">
+    <section aria-labelledby="pile-h">
+      <h2 id="pile-h" className="mb-4 text-base font-semibold">{t("On top of the pile", "স্তূপের উপরে")}</h2>
+      <div className="relative">
+        {/* the next two invoices peek out from under the top one */}
+        {rest.slice(0, 2).map((r, k) => (
+          <div key={r.id} aria-hidden className="paper absolute inset-x-0 top-0 h-full rounded-[2px]"
+            style={{ transform: `translate(${(k + 1) * 6}px, ${(k + 1) * 6}px) rotate(${k ? -0.6 : 0.5}deg)`, zIndex: 0 }} />
+        ))}
+        <article className="paper relative z-10 grid gap-6 rounded-[2px] p-5 sm:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
+          <PageTop docId={top.document_id} page={top.page_start} height={232} zoom={1.7} boxes={box ? [box] : []} alt={t(`First page of ${top.filename || "the invoice"}`, `${top.filename || "ইনভয়েসের"} প্রথম পাতা`)} />
+          <div className="flex min-w-0 flex-col">
+            <p className="text-[13px] text-muted">{top.filename}</p>
+            <h3 className="mt-1 text-[22px] leading-tight font-semibold tracking-[-0.01em]">{top.supplier_name || t("Unknown supplier", "অজানা সরবরাহকারী")}</h3>
+            <p className="mt-2 flex flex-wrap items-baseline gap-x-4 text-sm">
+              <span className="num text-ink2">{top.invoice_number || t("no number", "নম্বর নেই")}</span>
+              <Money v={top.total} ccy={top.currency} className="text-base text-ink" />
+            </p>
+            <p className="mt-2 text-sm font-medium">{problemLine(top, t, lang)}</p>
+            {first && <p className="mt-1 text-sm text-ink2"><span className="num text-xs text-cobalt">{first.rule_code}</span> {ruleText(first.rule_code, first.message, lang)}</p>}
+            <div className="mt-auto pt-5">
+              <Link href={`/invoices/${top.id}`} className="inline-flex h-10 items-center rounded-[2px] bg-ink px-4 text-sm font-medium text-on-ink no-underline hover:bg-ink2 max-sm:h-11">{t("Review this invoice", "এই ইনভয়েস রিভিউ করুন")}</Link>
+            </div>
+          </div>
+        </article>
+      </div>
+      {rest.length > 0 && (
+        <div className="mt-8">
+          <h3 className="mb-2 text-sm font-semibold text-ink2">{t(`Under it, ${rest.length} more`, `এর নিচে আরও ${bnNum(rest.length, lang)}টি`)}</h3>
+          <ul className="border-t border-rule">
+            {rest.slice(0, 8).map((i) => (
+              <li key={i.id} className="border-b border-rule">
+                <Link href={`/invoices/${i.id}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-0.5 px-1 py-2.5 no-underline hover:bg-folder/70 sm:grid-cols-[minmax(0,1fr)_9rem_8rem]">
                   <span className="truncate font-medium text-ink">{i.supplier_name || t("Unknown supplier", "অজানা সরবরাহকারী")}</span>
-                  <Money v={i.total} ccy={i.currency} className="text-right text-sm" />
-                  <span className="num truncate text-xs text-muted">{i.invoice_number || t("no number", "নম্বর নেই")}</span>
-                  <span className={clsx("text-right text-xs", bad ? "text-failed" : "text-review")}>
-                    {bad ? t(`${bad} ${bad === 1 ? "error" : "errors"}`, `${bnNum(bad, lang)}টি ত্রুটি`) : t(`${i.findings.warning || 0} to check`, `${bnNum(i.findings.warning || 0, lang)}টি দেখার`)}
-                  </span>
+                  <span className="text-right text-[13px] font-medium max-sm:order-4 max-sm:text-left">{problemLine(i, t, lang)}</span>
+                  <Money v={i.total} ccy={i.currency} className="text-right text-sm max-sm:order-2" />
                 </Link>
               </li>
-            );
-          })}
-        </ul>
+            ))}
+          </ul>
+          {rest.length > 8 && <Link href="/review" className={clsx(linkCls, "mt-3 inline-block text-sm")}>{t(`See all ${all}`, `সব ${bnNum(all, lang)}টি দেখুন`)}</Link>}
+        </div>
       )}
-    </Sheet>
+    </section>
   );
 }
 
 export default function Inbox() {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const sys = useQuery({ queryKey: ["system"], queryFn: () => api<System>("/system"),
     refetchInterval: (q) => (q.state.data?.demo.state === "loading" ? 2000 : false) });
   const qc = useQueryClient();
@@ -183,30 +226,33 @@ export default function Inbox() {
 
   if (sys.data && sys.data.documents === 0 && rows.length === 0) return <Welcome sys={sys.data} />;
 
+  const m = useQuery({ queryKey: ["metrics"], queryFn: () => api<any>("/metrics/summary"), refetchInterval: 15000 });
+  const waiting = m.data?.needs_review ?? 0;
+  const unpaid = m.data?.approved_unpaid ?? 0;
+
   return (
     <>
-      <PageTitle title={t("Inbox", "ইনবক্স")} />
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,380px)]">
-        <div className="min-w-0 space-y-6">
+      <PageTitle title={t("Inbox", "ইনবক্স")} sub={m.data ? t(
+        `${waiting} ${waiting === 1 ? "invoice waits" : "invoices wait"} for a reviewer, and ${unpaid} approved ${unpaid === 1 ? "invoice is" : "invoices are"} not paid yet`,
+        `${bnNum(waiting, lang)}টি ইনভয়েস রিভিউর অপেক্ষায়, আর ${bnNum(unpaid, lang)}টি অনুমোদিত ইনভয়েস এখনো পরিশোধ হয়নি`) : undefined} />
+      <div className="grid items-start gap-10 xl:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+        <Pile />
+        <aside className="min-w-0 space-y-6" aria-label={t("Add invoices", "ইনভয়েস যোগ করুন")}>
           <div
             onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
             onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrag(false); }}
             onDrop={(e) => { e.preventDefault(); setDrag(false); send(e.dataTransfer.files); }}
-            className={clsx("rounded-[4px] border border-dashed px-5 py-6 transition-colors sm:px-6", drag ? "border-cobalt bg-cobalt-wash" : "border-control bg-sheet")}
+            className={clsx("rounded-[4px] border border-dashed p-5 transition-colors", drag ? "border-cobalt bg-cobalt-wash" : "border-control bg-back/60")}
           >
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="min-w-0">
-                <p className="text-base font-semibold">{drag ? t("Drop the files to read them", "পড়ার জন্য ফাইল ছেড়ে দিন") : t("Drop invoices here, or choose files", "ইনভয়েস এখানে ছেড়ে দিন, অথবা ফাইল বাছুন")}</p>
-                <p className="mt-1 text-[13px] text-ink2" id="types">{t("PDF (up to about 1,000 pages), scans and photos (JPG, PNG, TIFF), Excel and CSV.", "PDF (প্রায় ১,০০০ পাতা পর্যন্ত), স্ক্যান আর ছবি (JPG, PNG, TIFF), Excel আর CSV।")}</p>
-              </div>
-              <Button onClick={() => input.current?.click()} pending={sending} aria-describedby="types">{sending ? t("Uploading", "আপলোড হচ্ছে") : t("Choose files", "ফাইল বাছুন")}</Button>
-              <input ref={input} type="file" multiple hidden accept=".pdf,.jpg,.jpeg,.png,.tif,.tiff,.xlsx,.xls,.csv"
-                onChange={(e) => e.target.files && send(e.target.files)} />
-            </div>
-            <label className="mt-4 flex flex-wrap items-center gap-2 text-[13px] text-ink2">
+            <h2 className="text-base font-semibold">{drag ? t("Let go to add them", "ছেড়ে দিলেই যোগ হবে") : t("Add invoices", "ইনভয়েস যোগ করুন")}</h2>
+            <p className="mt-1 text-[13px] text-ink2" id="types">{t("Drop files here. PDFs up to about 1,000 pages, scans, photos, Excel and CSV", "ফাইল এখানে ছাড়ুন। প্রায় ১,০০০ পাতার PDF, স্ক্যান, ছবি, Excel আর CSV")}</p>
+            <Button onClick={() => input.current?.click()} pending={sending} aria-describedby="types" className="mt-4 w-full">{sending ? t("Uploading", "আপলোড হচ্ছে") : t("Choose files", "ফাইল বাছুন")}</Button>
+            <input ref={input} type="file" multiple hidden accept=".pdf,.jpg,.jpeg,.png,.tif,.tiff,.xlsx,.xls,.csv"
+              onChange={(e) => e.target.files && send(e.target.files)} />
+            <label className="mt-4 grid gap-1 text-[13px] text-ink2">
               {t("A spreadsheet is", "স্প্রেডশিট হলো")}
-              <select value={role} onChange={(e) => setRole(e.target.value)} className="h-8 rounded-[2px] border border-control bg-sheet px-2 text-[13px] text-ink max-sm:h-11">
-                <option value="auto">{t("guessed from its headers", "হেডার দেখে বোঝা হবে")}</option>
+              <select value={role} onChange={(e) => setRole(e.target.value)} className="h-9 rounded-[2px] border border-control bg-sheet px-2 text-[13px] text-ink max-sm:h-11">
+                <option value="auto">{t("worked out from its headers", "হেডার দেখে বোঝা হবে")}</option>
                 <option value="invoices">{t("a list of invoices", "ইনভয়েসের তালিকা")}</option>
                 <option value="ledger">{t("payment records (a ledger)", "পেমেন্টের হিসাব (লেজার)")}</option>
                 <option value="purchase_orders">{t("purchase orders", "ক্রয় আদেশ")}</option>
@@ -214,15 +260,13 @@ export default function Inbox() {
             </label>
           </div>
           {err && <p className="text-sm text-failed" role="alert">{err}</p>}
-
           {rows.length > 0 && (
-            <Sheet title={t("Just uploaded", "এইমাত্র আপলোড করা")}>
+            <Sheet title={t("Just added", "এইমাত্র যোগ করা")}>
               <ul>{rows.map((r) => <UploadRow key={r.key} row={r} update={(u) => setRows((all) => all.map((x) => (x.key === r.key ? { ...x, ...u } : x)))} />)}</ul>
             </Sheet>
           )}
-          {sys.data && <Extractor sys={sys.data} />}
-        </div>
-        <Waiting />
+          {sys.data && <div className="border-t border-rule pt-4"><Extractor sys={sys.data} /></div>}
+        </aside>
       </div>
     </>
   );

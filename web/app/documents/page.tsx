@@ -28,7 +28,7 @@ export default function Documents() {
 
   return (
     <>
-      <PageTitle title={t("Documents", "ডকুমেন্ট")} sub={t("Every file that came in, newest first.", "যত ফাইল এসেছে, নতুনগুলো আগে।")} />
+      <PageTitle title={t("Documents", "ডকুমেন্ট")} sub={t("Newest first", "নতুনগুলো আগে")} />
       <div className="-mx-4 mb-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
         <div className="flex w-max gap-5 border-b border-rule" role="tablist" aria-label={t("Filter by status", "অবস্থা দিয়ে বাছুন")}>
           {tabs.map(([v, label, n]) => (

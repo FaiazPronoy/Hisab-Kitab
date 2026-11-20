@@ -63,7 +63,7 @@ export default function SupplierFile({ params }: { params: Promise<{ key: string
               </table>
             )}
           </Sheet>
-          <Sheet title={t("What we learned about its invoices", "এর ইনভয়েস থেকে যা শেখা হয়েছে")}>
+          <Sheet title={t("How its invoices are laid out", "এর ইনভয়েস কীভাবে সাজানো")}>
             {!s.labels.length && !s.aliases.length ? <Empty>{t("Nothing yet. When a reviewer fixes a value, the label printed before it is remembered here.", "এখনো কিছু নেই। কেউ মান ঠিক করলে তার আগের ছাপা লেবেল এখানে মনে রাখা হয়।")}</Empty> : (
               <ul className="px-4 py-2 text-sm">
                 {s.labels.map((l: any) => (

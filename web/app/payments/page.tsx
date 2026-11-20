@@ -75,7 +75,7 @@ export default function Payments() {
 
   return (
     <>
-      <PageTitle title={t("Payments", "পেমেন্ট")} sub={t("Approved invoices that are not paid yet. The earliest due date is first.", "অনুমোদিত কিন্তু এখনো পরিশোধ হয়নি এমন ইনভয়েস। যার তারিখ আগে, সেটা আগে।")} />
+      <PageTitle title={t("Payments", "পেমেন্ট")} sub={t("Approved and not paid yet, earliest due date first", "অনুমোদিত কিন্তু এখনো পরিশোধ হয়নি এমন ইনভয়েস। যার তারিখ আগে, সেটা আগে।")} />
       {msg && <p className={`mb-4 rounded-[4px] border px-4 py-3 text-sm ${msg.bad ? "border-failed bg-failed-wash text-failed" : "border-rule bg-passed-wash text-passed"}`} role="status">{msg.text}</p>}
       {ready.isLoading ? <Loading rows={5} /> : ready.isError ? <ErrorNote retry={() => ready.refetch()}>{t("Could not load the invoices.", "ইনভয়েস লোড হয়নি।")}</ErrorNote>
         : rows.length === 0 ? <Empty action={<Link href="/review" className="text-sm font-medium text-cobalt hover:underline">{t("Open the review list", "রিভিউ তালিকা খুলুন")}</Link>}>{t("No approved invoice is waiting to be paid.", "পরিশোধের অপেক্ষায় কোনো অনুমোদিত ইনভয়েস নেই।")}</Empty> : (

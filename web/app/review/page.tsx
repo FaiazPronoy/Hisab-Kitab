@@ -14,10 +14,10 @@ export default function ReviewQueue() {
   return (
     <>
       <PageTitle title={t("To review", "রিভিউ বাকি")}
-        sub={t("The most serious problems are at the top.", "সবচেয়ে গুরুতর সমস্যাগুলো উপরে।")}
+        sub={t("Worst problems first", "সবচেয়ে গুরুতর সমস্যা আগে")}
         right={rows.length > 0 ? <Link href={`/invoices/${rows[0].id}`} className="inline-flex h-9 items-center rounded-[2px] bg-ink px-3.5 text-sm font-medium text-on-ink no-underline hover:bg-ink2 max-sm:h-11">{t("Open the first one", "প্রথমটা খুলুন")}</Link> : null} />
       {q.isLoading ? <Loading rows={6} /> : q.isError ? <ErrorNote retry={() => q.refetch()}>{t("Could not load the list.", "তালিকা লোড হয়নি।")}</ErrorNote>
-        : !rows.length ? <Sheet><Empty>{t("Nobody needs to look at anything. Every invoice passed its checks.", "কিছু দেখার দরকার নেই। সব ইনভয়েস যাচাই পাস করেছে।")}</Empty></Sheet> : (
+        : !rows.length ? <Sheet><Empty>{t("Nothing waits for review. Every invoice passed its checks or was approved.", "রিভিউর অপেক্ষায় কিছু নেই। সব ইনভয়েস যাচাই পাস করেছে বা অনুমোদিত।")}</Empty></Sheet> : (
         <Sheet title={t(`${rows.length} ${rows.length === 1 ? "invoice" : "invoices"} waiting`, `${bnNum(rows.length, lang)}টি ইনভয়েস অপেক্ষায়`)}>
           <table className="tbl hidden text-sm md:table">
             <thead><tr><th>{t("Supplier", "সরবরাহকারী")}</th><th>{t("Invoice", "ইনভয়েস")}</th><th className="r">{t("Total", "মোট")}</th><th>{t("Problems", "সমস্যা")}</th><th>{t("File", "ফাইল")}</th></tr></thead>

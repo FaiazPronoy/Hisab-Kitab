@@ -46,7 +46,7 @@ function Links({ session, onPick }: { session: Session; onPick?: () => void }) {
     <nav aria-label={t("Main", "প্রধান")}>
       {GROUPS.map((g) => (
         <div key={g.label[0]} className="mt-6 first:mt-0">
-          <p className="mb-1 pl-3 text-xs text-muted">{t(g.label[0], g.label[1])}</p>
+          <p className="mb-2 pl-3 text-xs text-muted">{t(g.label[0], g.label[1])}</p>
           <ul>
             {g.links.filter((l) => !l.admin || session.is_admin).map((l) => {
               const n = l.count ? counts[l.count] : undefined;
@@ -54,8 +54,8 @@ function Links({ session, onPick }: { session: Session; onPick?: () => void }) {
               return (
                 <li key={l.href}>
                   <Link href={l.href} onClick={onPick} aria-current={active ? "page" : undefined}
-                    className={clsx("flex h-8 items-center border-l-2 pl-[10px] pr-2 text-[15px] no-underline transition-colors max-lg:h-11",
-                      active ? "border-cobalt font-semibold text-ink" : "border-transparent text-ink2 hover:border-rule hover:text-ink")}>
+                    className={clsx("flex h-9 items-center rounded-l-[4px] pr-4 pl-3 text-[15px] no-underline transition-colors max-lg:h-11 lg:-mr-px",
+                      active ? "tab-on font-semibold text-ink" : "text-ink2 hover:bg-folder/60 hover:text-ink")}>
                     {t(l.label[0], l.label[1])}
                     {n ? <span className={clsx("num ml-auto text-xs", l.count === "review" ? "font-semibold text-review" : "text-muted")}>{n}</span> : null}
                   </Link>
@@ -108,20 +108,20 @@ export default function Nav({ session }: { session: Session }) {
 
   return (
     <>
-      <aside className="fixed inset-y-0 left-0 z-20 hidden w-56 flex-col border-r border-rule px-4 py-6 lg:flex">
+      <aside className="fixed inset-y-0 left-0 z-20 hidden w-60 flex-col border-r border-rule bg-back py-6 pl-4 lg:flex">
         <Wordmark className="pl-3" />
-        <div className="mt-9 flex-1 overflow-y-auto"><Links session={session} /></div>
-        <div className="pl-3"><Me session={session} /></div>
+        <div className="mt-10 flex-1"><Links session={session} /></div>
+        <div className="pr-4 pl-3"><Me session={session} /></div>
       </aside>
 
-      <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-rule bg-folder px-4 lg:hidden">
+      <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-rule bg-back px-4 lg:hidden">
         <Wordmark />
         <button type="button" onClick={() => setOpen(true)} aria-expanded={open}
           className="h-11 rounded-[2px] border border-control px-4 text-sm font-medium text-ink">{t("Menu", "মেনু")}</button>
       </header>
 
       {open && (
-        <div className="fixed inset-0 z-40 flex flex-col overflow-y-auto bg-folder px-4 pb-6 lg:hidden" role="dialog" aria-modal="true" aria-label={t("Menu", "মেনু")}>
+        <div className="fixed inset-0 z-40 flex flex-col overflow-y-auto bg-back px-4 pb-6 lg:hidden" role="dialog" aria-modal="true" aria-label={t("Menu", "মেনু")}>
           <div className="flex h-14 shrink-0 items-center justify-between">
             <Wordmark />
             <button type="button" onClick={() => setOpen(false)} className="h-11 rounded-[2px] border border-control px-4 text-sm font-medium text-ink">{t("Close", "বন্ধ")}</button>

@@ -4,90 +4,98 @@ import { api } from "@/lib/api";
 import { ErrorNote, Loading, PageTitle, Sheet } from "@/components/ui";
 import { bnNum, statusLabel, useLang } from "@/lib/i18n";
 
-const DOC_ORDER = ["done", "needs_review", "completed_with_errors", "failed", "rejected", "processing", "finalizing", "queued"];
-const INV_ORDER = ["auto_validated", "needs_review", "approved"];
 const READ_BY: Record<string, [string, string]> = {
-  text_layer: ["Text in the PDF", "PDF-এর লেখা"], ocr: ["OCR (scans)", "OCR (স্ক্যান)"], ocr_heavy: ["OCR, large scans", "OCR, বড় স্ক্যান"],
-  vision: ["Image model", "ছবি মডেল"], sheet: ["Spreadsheet", "স্প্রেডশিট"],
+  text_layer: ["Text in the PDF", "PDF-এর লেখা"], ocr: ["OCR on a scan", "স্ক্যানে OCR"], ocr_heavy: ["OCR on a large scan", "বড় স্ক্যানে OCR"],
+  vision: ["Image model", "ছবি মডেল"], sheet: ["Spreadsheet cells", "স্প্রেডশিটের ঘর"],
 };
-const pct = (n: number, d: number) => (d ? `${((n / d) * 100).toFixed(1)}%` : "-");
-
-/** one question, one ruled table: what share of things ended where */
-function Share({ q, data, order, total }: { q: string; data: Record<string, number>; order: string[]; total: number }) {
-  const { t, lang } = useLang();
-  const keys = [...order.filter((k) => k in data), ...Object.keys(data).filter((k) => !order.includes(k))];
-  return (
-    <Sheet title={q}>
-      {!keys.length ? <p className="px-4 py-4 text-sm text-ink2">{t("Nothing read yet.", "এখনো কিছু পড়া হয়নি।")}</p> : (
-        <table className="tbl text-sm">
-          <thead><tr><th>{t("Status", "অবস্থা")}</th><th className="r">{t("Count", "সংখ্যা")}</th><th className="r">{t("Share", "অংশ")}</th></tr></thead>
-          <tbody>
-            {keys.map((k) => (
-              <tr key={k}>
-                <td className="first-letter:uppercase">{statusLabel(k, lang)}</td>
-                <td className="r num">{bnNum(data[k], lang)}</td>
-                <td className="r num text-ink2">{pct(data[k], total)}</td>
-              </tr>
-            ))}
-          </tbody>
-          <tfoot><tr><td className="border-t border-ink px-3 py-2 font-semibold">{t("All", "সব")}</td><td className="num border-t border-ink px-3 py-2 text-right font-semibold">{bnNum(total, lang)}</td><td className="border-t border-ink" /></tr></tfoot>
-        </table>
-      )}
-    </Sheet>
-  );
-}
+// each outcome keeps its status ink, so the bar reads like the status words elsewhere
+const OUTCOME = [
+  { key: "auto_validated", fill: "var(--color-passed)", label: ["Passed every check on its own", "নিজে থেকেই সব যাচাই পাস"] },
+  { key: "approved", fill: "var(--color-ink)", label: ["Approved by a reviewer", "রিভিউয়ার অনুমোদন করেছেন"] },
+  { key: "needs_review", fill: "var(--color-review)", label: ["Waiting for a reviewer", "রিভিউয়ারের অপেক্ষায়"] },
+];
+const pct = (n: number, d: number) => (d ? `${Math.round((n / d) * 100)}%` : "0%");
 
 export default function Metrics() {
   const { t, lang } = useLang();
   const q = useQuery({ queryKey: ["metrics"], queryFn: () => api<any>("/metrics/summary"), refetchInterval: 10000 });
-  const head = <PageTitle title={t("Numbers", "পরিসংখ্যান")} sub={t("Live counts from this system. The measured test results are in EVALUATION.md.", "এই সিস্টেমের এখনকার হিসাব। মাপা পরীক্ষার ফল EVALUATION.md-এ।")} />;
+  const head = <PageTitle title={t("Numbers", "পরিসংখ্যান")} sub={t("Counted live from this desk. The measured test results are in EVALUATION.md", "এই ডেস্ক থেকে এখনই গোনা। মাপা পরীক্ষার ফল EVALUATION.md-এ")} />;
   if (q.isLoading) return <>{head}<Loading rows={3} /></>;
-  if (q.isError || !q.data) return <>{head}<ErrorNote retry={() => q.refetch()}>{t("Could not load the numbers.", "পরিসংখ্যান লোড হয়নি।")}</ErrorNote></>;
+  if (q.isError || !q.data) return <>{head}<ErrorNote retry={() => q.refetch()}>{t("The numbers did not load.", "পরিসংখ্যান লোড হয়নি।")}</ErrorNote></>;
   const m = q.data;
   const docs: Record<string, number> = m.documents || {};
   const invs: Record<string, number> = m.invoices || {};
   const nDocs = Object.values(docs).reduce((a, b) => a + b, 0);
-  const nInv = Object.values(invs).reduce((a, b) => a + b, 0);
-  const auto = invs.auto_validated || 0;
+  const nInv = OUTCOME.reduce((a, o) => a + (invs[o.key] || 0), 0);
+  const failed = (docs.failed || 0) + (docs.rejected || 0) + (docs.completed_with_errors || 0);
   const timing = Object.entries(m.page_timing_ms || {}) as [string, { n: number; p50: number; p95: number }][];
 
   return (
     <>
       {head}
-      <p className="mb-6 max-w-[62ch] text-base text-ink2">
-        {t(`${nInv} invoices came in from ${nDocs} files. ${auto} passed every check without a person (${pct(auto, nInv)}); ${m.needs_review} wait for review and ${m.approved_unpaid ?? 0} are approved but not paid.`,
-          `${bnNum(nDocs, lang)}টি ফাইল থেকে ${bnNum(nInv, lang)}টি ইনভয়েস এসেছে। ${bnNum(auto, lang)}টি মানুষ ছাড়াই সব যাচাই পাস করেছে (${pct(auto, nInv)}); ${bnNum(m.needs_review, lang)}টি রিভিউর অপেক্ষায় আর ${bnNum(m.approved_unpaid ?? 0, lang)}টি অনুমোদিত কিন্তু পরিশোধ হয়নি।`)}
-      </p>
-      <div className="grid items-start gap-6 lg:grid-cols-2">
-        <Share q={t("Where did the invoices end up?", "ইনভয়েসগুলো কোথায় গেল?")} data={invs} order={INV_ORDER} total={nInv} />
-        <Share q={t("Did every file read cleanly?", "সব ফাইল ঠিকমতো পড়া গেছে?")} data={docs} order={DOC_ORDER} total={nDocs} />
-      </div>
-      <Sheet title={t("How long does one page take?", "এক পাতায় কত সময় লাগে?")} className="mt-6">
-        {timing.length === 0 ? <p className="px-4 py-4 text-sm text-ink2">{t("No pages read yet.", "এখনো কোনো পাতা পড়া হয়নি।")}</p> : (
-          <div className="overflow-x-auto">
-            <table className="tbl text-sm">
-              <thead><tr><th>{t("How it was read", "কীভাবে পড়া")}</th><th className="r">{t("Pages", "পাতা")}</th><th className="r">{t("Half took under", "অর্ধেক পাতা এর কম")}</th><th className="r">{t("95 in 100 took under", "১০০টির ৯৫টি এর কম")}</th></tr></thead>
-              <tbody>
-                {timing.map(([k, v]) => (
-                  <tr key={k}>
-                    <td>{READ_BY[k] ? t(READ_BY[k][0], READ_BY[k][1]) : k.replaceAll("_", " ")}</td>
-                    <td className="r num">{v.n}</td>
-                    <td className="r num whitespace-nowrap">{Math.round(v.p50).toLocaleString()} ms</td>
-                    <td className="r num whitespace-nowrap">{Math.round(v.p95).toLocaleString()} ms</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+      <Sheet className="p-6">
+        <h2 className="text-base font-semibold">{t("Where every invoice stands", "প্রতিটি ইনভয়েস কোথায় আছে")}</h2>
+        <p className="mt-1 text-sm text-ink2">
+          {t(`${nInv} invoices from ${nDocs} files`, `${bnNum(nDocs, lang)}টি ফাইল থেকে ${bnNum(nInv, lang)}টি ইনভয়েস`)}
+          {failed ? t(`, and ${failed} ${failed === 1 ? "file" : "files"} could not be read in full`, `, আর ${bnNum(failed, lang)}টি ফাইল পুরো পড়া যায়নি`) : ""}
+        </p>
+        {nInv === 0 ? <p className="mt-6 text-sm text-ink2">{t("Nothing has been read yet.", "এখনো কিছু পড়া হয়নি।")}</p> : (
+          <>
+            <div className="mt-6 flex h-10 w-full overflow-hidden rounded-[2px]" role="img"
+              aria-label={OUTCOME.map((o) => `${t(o.label[0], o.label[1])}: ${invs[o.key] || 0}`).join(", ")}>
+              {OUTCOME.filter((o) => invs[o.key]).map((o) => (
+                <div key={o.key} style={{ width: `${(invs[o.key] / nInv) * 100}%`, background: o.fill }} className="border-r-2 border-sheet last:border-r-0" />
+              ))}
+            </div>
+            <ul className="mt-5 flex flex-wrap gap-x-8 gap-y-2 text-sm">
+              {OUTCOME.map((o) => (
+                <li key={o.key} className="flex items-baseline gap-2">
+                  <span className="inline-block h-2.5 w-2.5 translate-y-px rounded-[2px]" style={{ background: o.fill }} aria-hidden />
+                  <span className="text-ink2">{t(o.label[0], o.label[1])}</span>
+                  <span className="num text-ink">{bnNum(invs[o.key] || 0, lang)}</span>
+                  <span className="num text-muted">{pct(invs[o.key] || 0, nInv)}</span>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
       </Sheet>
-      <Sheet title={t("What did the language model cost?", "ভাষা মডেলের খরচ কত?")} className="mt-6">
-        <p className="px-4 py-3 text-sm text-ink2">
-          {m.llm.calls === 0 ? t("Nothing: the offline rules made no model calls.", "কিছুই না: অফলাইন নিয়মে কোনো মডেল কল হয়নি।")
-            : t(`${m.llm.calls} calls, ${Number(m.llm.tokens).toLocaleString()} tokens, about $${Number(m.llm.cost_usd).toFixed(2)} at paid prices.`,
-              `${m.llm.calls}টি কল, ${Number(m.llm.tokens).toLocaleString()} টোকেন, পেইড দামে প্রায় $${Number(m.llm.cost_usd).toFixed(2)}।`)}
-        </p>
-      </Sheet>
+
+      <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+        <Sheet title={t("Time to read one page", "এক পাতা পড়তে সময়")}>
+          {timing.length === 0 ? <p className="px-4 py-4 text-sm text-ink2">{t("No pages read yet.", "এখনো কোনো পাতা পড়া হয়নি।")}</p> : (
+            <div className="overflow-x-auto">
+              <table className="tbl text-sm">
+                <thead><tr><th>{t("Read from", "যেখান থেকে পড়া")}</th><th className="r">{t("Pages", "পাতা")}</th><th className="r">{t("Typical", "সাধারণত")}</th><th className="r">{t("Slowest 5%", "ধীরতম ৫%")}</th></tr></thead>
+                <tbody>
+                  {timing.map(([k, v]) => (
+                    <tr key={k}>
+                      <td>{READ_BY[k] ? t(READ_BY[k][0], READ_BY[k][1]) : k.replaceAll("_", " ")}</td>
+                      <td className="r num">{v.n}</td>
+                      <td className="r num whitespace-nowrap">{Math.round(v.p50).toLocaleString()} ms</td>
+                      <td className="r num whitespace-nowrap">{Math.round(v.p95).toLocaleString()} ms</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Sheet>
+        <Sheet title={t("Files by result", "ফলাফল অনুযায়ী ফাইল")}>
+          <table className="tbl text-sm">
+            <tbody>
+              {Object.entries(docs).sort((a, b) => b[1] - a[1]).map(([k, v]) => (
+                <tr key={k}><td className="first-letter:uppercase">{statusLabel(k, lang)}</td><td className="r num">{bnNum(v, lang)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="border-t border-rule px-4 py-3 text-[13px] text-ink2">
+            {m.llm.calls === 0 || m.llm.cost_usd === 0
+              ? t("The language model cost nothing here: the offline rules make no paid calls.", "এখানে ভাষা মডেলের কোনো খরচ হয়নি: অফলাইন নিয়ম কোনো পেইড কল করে না।")
+              : t(`Language model: ${m.llm.calls} calls, about $${Number(m.llm.cost_usd).toFixed(2)} at paid prices.`, `ভাষা মডেল: ${m.llm.calls}টি কল, পেইড দামে প্রায় $${Number(m.llm.cost_usd).toFixed(2)}।`)}
+          </p>
+        </Sheet>
+      </div>
     </>
   );
 }

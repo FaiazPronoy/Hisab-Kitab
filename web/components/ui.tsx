@@ -31,7 +31,7 @@ export function Button({ variant = "primary", pending, className, children, disa
 /** a sheet laid on the folder: the container for one piece of work */
 export function Sheet({ title, meta, right, children, className, id }: { title?: ReactNode; meta?: ReactNode; right?: ReactNode; children: ReactNode; className?: string; id?: string }) {
   return (
-    <section id={id} className={clsx("min-w-0 rounded-[4px] border border-rule bg-sheet", className)}>
+    <section id={id} className={clsx("paper min-w-0 rounded-[4px]", className)}>
       {title && (
         <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-rule px-4 py-3">
           <h2 className="text-base font-semibold text-ink">{title}</h2>

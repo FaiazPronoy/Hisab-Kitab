@@ -20,10 +20,10 @@ export default function Suppliers() {
     <>
       <PageTitle title={t("Suppliers", "সরবরাহকারী")}
         sub={changed ? t(`${changed} ${changed === 1 ? "supplier has" : "suppliers have"} sent new bank details. They are at the top.`, `${bnNum(changed, lang)}টি সরবরাহকারী নতুন ব্যাংক তথ্য পাঠিয়েছে। তারা উপরে আছে।`)
-          : t("Every supplier's invoices, bank details and usual amounts.", "প্রতিটি সরবরাহকারীর ইনভয়েস, ব্যাংক তথ্য আর সাধারণ পরিমাণ।")}
+          : t("Invoices, bank accounts and usual amounts for each supplier", "প্রতিটি সরবরাহকারীর ইনভয়েস, ব্যাংক অ্যাকাউন্ট আর সাধারণ পরিমাণ")}
         right={<input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Find a supplier", "সরবরাহকারী খুঁজুন")} aria-label={t("Find a supplier", "সরবরাহকারী খুঁজুন")} className={`${inputCls} w-64 max-sm:w-full`} />} />
       {list.isLoading ? <Loading rows={6} /> : list.isError ? <ErrorNote retry={() => list.refetch()}>{t("Could not load the suppliers.", "সরবরাহকারী লোড হয়নি।")}</ErrorNote>
-        : !rows.length ? <Sheet><Empty>{q ? t("No supplier has that name.", "এই নামে কোনো সরবরাহকারী নেই।") : t("Suppliers appear here once their invoices are read.", "ইনভয়েস পড়া হলে সরবরাহকারী এখানে আসবে।")}</Empty></Sheet> : (
+        : !rows.length ? <Sheet><Empty>{q ? t("No supplier has that name.", "এই নামে কোনো সরবরাহকারী নেই।") : t("A supplier gets a file here when its first invoice is read.", "প্রথম ইনভয়েস পড়া হলে সরবরাহকারীর ফাইল এখানে খোলে।")}</Empty></Sheet> : (
         <Sheet>
           <div className="overflow-x-auto">
             <table className="tbl min-w-[40rem] text-sm">
