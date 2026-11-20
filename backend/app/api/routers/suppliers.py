@@ -1,0 +1,119 @@
+"""The supplier directory: one file per supplier with its invoices, the bank
+details it has used and whether they were approved, its usual amounts, and
+what supplier memory has learned about its layout.
+
+A supplier is keyed by supplier_norm, the same key the duplicate, history and
+memory checks use, so this page shows exactly what those checks see."""
+from collections import defaultdict
+from statistics import median
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.api.serialize import inv_summary
+from app.db.models import Document, Invoice, SupplierAlias, SupplierLabel, ValidationResult
+from app.db.session import get_db
+from app.pipeline.extract.bank import iban_ok
+from app.pipeline.validate.risk import TRUSTED
+
+router = APIRouter(tags=["suppliers"])
+
+
+def _invoices(db, key: str | None = None):
+    q = (select(Invoice).join(Document).where(Invoice.supplier_norm.is_not(None),
+                                              (Document.role.is_(None) | (Document.role == "invoices")))
+         .order_by(Invoice.invoice_date.desc().nullslast(), Invoice.created_at.desc()))
+    if key is not None:
+        q = q.where(Invoice.supplier_norm == key)
+    return db.scalars(q).all()
+
+
+def _money(v) -> str:
+    return f"{v:.2f}"
+
+
+def _name(invs) -> str:
+    # the most recent printed name, so a corrected spelling wins
+    return next((i.supplier_name for i in invs if i.supplier_name), invs[0].supplier_norm)
+
+
+@router.get("/suppliers")
+def list_suppliers(q: str | None = None, db: Session = Depends(get_db)):
+    groups: dict[str, list[Invoice]] = defaultdict(list)
+    for inv in _invoices(db):
+        groups[inv.supplier_norm].append(inv)
+    changed = {r for r in db.scalars(select(Invoice.supplier_norm).join(ValidationResult).where(
+        ValidationResult.rule_code == "BANK_CHANGED", Invoice.status != "approved"))}
+    out = []
+    for key, invs in groups.items():
+        name = _name(invs)
+        if q and q.lower() not in name.lower() and q.lower() not in key:
+            continue
+        totals: dict[str, object] = defaultdict(lambda: 0)
+        for i in invs:
+            if i.total is not None and i.currency:
+                totals[i.currency] += i.total
+        out.append({
+            "key": key, "name": name, "invoices": len(invs),
+            "to_review": sum(i.status == "needs_review" for i in invs),
+            "unpaid": sum(i.status in ("approved", "auto_validated") and i.payment_batch_id is None for i in invs),
+            "totals": {c: _money(v) for c, v in sorted(totals.items())},
+            "last_invoice_date": next((str(i.invoice_date) for i in invs if i.invoice_date), None),
+            "bank_accounts": len({i.bank_account for i in invs if i.bank_account}),
+            "bank_changed": key in changed,
+        })
+    out.sort(key=lambda s: (not s["bank_changed"], -s["to_review"], s["name"].lower()))
+    return out
+
+
+@router.get("/suppliers/{key}")
+def get_supplier(key: str, db: Session = Depends(get_db)):
+    invs = _invoices(db, key)
+    if not invs:
+        raise HTTPException(404, "Supplier not found.")
+    trusted = [i for i in invs if i.status in TRUSTED]
+
+    # bank details in the order they were first seen
+    banks: dict[str, dict] = {}
+    for i in sorted(invs, key=lambda i: (i.invoice_date is None, i.invoice_date, i.created_at)):
+        if not i.bank_account:
+            continue
+        b = banks.setdefault(i.bank_account, {
+            "account": i.bank_account, "kind": "iban" if iban_ok(i.bank_account) else "account",
+            "first_seen": None, "last_seen": None, "invoices": 0, "approved_invoices": 0, "approved_by": []})
+        when = str(i.invoice_date) if i.invoice_date else i.created_at.date().isoformat()
+        b["first_seen"] = b["first_seen"] or when
+        b["last_seen"] = when
+        b["invoices"] += 1
+        if i.status in TRUSTED:
+            b["approved_invoices"] += 1
+            if i.approved_by and i.approved_by not in b["approved_by"]:
+                b["approved_by"].append(i.approved_by)
+    flagged = {i.bank_account for i in invs for f in i.findings if f.rule_code == "BANK_CHANGED"}
+    for b in banks.values():
+        b["status"] = "approved" if b["approved_invoices"] else "changed" if b["account"] in flagged else "unconfirmed"
+
+    usual = []
+    by_ccy: dict[str, list] = defaultdict(list)
+    for i in trusted:
+        if i.total is not None and i.currency:
+            by_ccy[i.currency].append(abs(i.total))
+    for c, vals in sorted(by_ccy.items()):
+        usual.append({"currency": c, "invoices": len(vals), "median": _money(median(vals)),
+                      "lowest": _money(min(vals)), "highest": _money(max(vals))})
+
+    labels = db.scalars(select(SupplierLabel).where(SupplierLabel.supplier_norm == key)
+                        .order_by(SupplierLabel.hits.desc(), SupplierLabel.field)).all()
+    aliases = db.scalars(select(SupplierAlias).where(SupplierAlias.supplier_norm == key)).all()
+    return {
+        "key": key, "name": _name(invs),
+        "currencies": sorted({i.currency for i in invs if i.currency}),
+        "bank_accounts": list(banks.values()),
+        "usual_amounts": usual,
+        "labels": [{"field": sl.field, "label": sl.label, "hits": sl.hits} for sl in labels],
+        "aliases": [a.alias_norm for a in aliases],
+        "invoices": [{**inv_summary(i), "due_date": str(i.due_date) if i.due_date else None,
+                      "bank_account": i.bank_account, "approved_by": i.approved_by,
+                      "paid": i.payment_batch_id is not None} for i in invs],
+    }
