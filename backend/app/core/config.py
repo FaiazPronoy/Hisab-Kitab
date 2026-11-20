@@ -44,6 +44,8 @@ class Settings(BaseSettings):
     # invoices at or above this total (in their own currency) need an approver
     approval_limit: float = 10000
     supplier_memory: bool = True
+    # create the two demo reviewers when nobody exists yet, so a fresh install can sign in
+    demo_users: bool = True
     # the paying company, written into pain.001 payment files
     payer_name: str = "Demo Trading Ltd"
     payer_iban: str = "GB33BUKB20201555555555"

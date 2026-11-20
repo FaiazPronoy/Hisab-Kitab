@@ -110,3 +110,26 @@ def test_supplier_file_lists_learned_labels(client, H, tmp_path):
     s = client.get(f"/api/v1/suppliers/{key}", headers=H).json()
     assert {"field": "invoice_number", "label": "Bill ref", "hits": 2} in s["labels"]
     assert got["supplier_name"] == "Meghna Paper Mills Ltd"
+
+
+def test_demo_reviewers_are_created_only_on_an_empty_users_table(client, H):
+    from sqlalchemy import delete, select
+
+    from app.api.routers.system import ensure_demo_users
+    from app.db.models import User
+    from app.db.session import SessionLocal
+    with SessionLocal() as db:
+        saved = [(u.username, u.name, u.role, u.password_hash) for u in db.scalars(select(User))]
+        db.execute(delete(User))
+        db.commit()
+    try:
+        assert ensure_demo_users() is True
+        assert ensure_demo_users() is False
+        r = client.post("/api/v1/auth/login", headers=H, json={"username": "farhan", "password": "demo-approver"})
+        assert r.status_code == 200 and r.json()["user"]["role"] == "approver"
+    finally:
+        with SessionLocal() as db:
+            db.execute(delete(User))
+            for username, name, role, ph in saved:
+                db.add(User(username=username, name=name, role=role, password_hash=ph))
+            db.commit()

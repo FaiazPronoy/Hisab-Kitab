@@ -24,6 +24,25 @@ _demo = {"state": "idle", "error": None}
 _lock = threading.Lock()
 
 
+DEMO_PEOPLE = [("nadia", "Nadia Rahman", "clerk", "demo-clerk"), ("farhan", "Farhan Hossain", "approver", "demo-approver")]
+
+
+def ensure_demo_users() -> bool:
+    """On an empty users table, add the demo clerk and approver. Returns True if it added them."""
+    from app.core.auth import hash_password
+    from app.db.models import User
+    from app.db.session import SessionLocal
+    if not get_settings().demo_users:
+        return False
+    with SessionLocal() as db:
+        if db.scalar(select(func.count()).select_from(User)):
+            return False
+        for username, name, role, pw in DEMO_PEOPLE:
+            db.add(User(username=username, name=name, role=role, password_hash=hash_password(pw)))
+        db.commit()
+    return True
+
+
 def extractor() -> dict:
     s = get_settings()
     if s.llm_provider == "gemini" and s.gemini_api_key:

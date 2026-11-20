@@ -1,3 +1,6 @@
+import logging
+from contextlib import asynccontextmanager
+
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from slowapi import _rate_limit_exceeded_handler
@@ -16,7 +19,17 @@ from app.db.session import engine
 setup_logging()
 s = get_settings()
 
-app = FastAPI(title="Hisab Kitab", version="1.0.0", docs_url="/docs")
+
+@asynccontextmanager
+async def lifespan(_app):
+    try:
+        system.ensure_demo_users()
+    except Exception:  # a database that is not ready yet must not stop the API from starting
+        logging.getLogger(__name__).exception("could not create the demo reviewers")
+    yield
+
+
+app = FastAPI(title="Hisab Kitab", version="1.0.0", docs_url="/docs", lifespan=lifespan)
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 app.add_middleware(SlowAPIMiddleware)

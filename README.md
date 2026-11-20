@@ -196,6 +196,15 @@ The default setup is the light one: Postgres, Redis, the API, one worker that re
 
 Open <http://localhost:3000>. API docs are at <http://localhost:8000/docs> (key `local-dev-key` in the `X-API-Key` header). Stop everything with `docker compose down`.
 
+On first open the app shows a short welcome with one button, **Load the demo batch**, which reads the same files as `make seed`. It also says which extractor is reading the invoices.
+
+### Use Gemini for real documents
+
+Without a key the app reads invoices with the offline rule parser. It is exact on the generated test invoices but it looks for printed labels, so on 40 real shop receipts it got company, date and total all right on 2 of 40. Gemini got 31 of 40. To switch:
+
+1. Get a free API key at <https://aistudio.google.com/apikey>.
+2. In `.env`, set `LLM_PROVIDER=gemini` and `GEMINI_API_KEY=<your key>`, then run `docker compose up -d` again.
+
 On Windows without `make`, run the command after the colon in the Makefile, for example `docker compose exec api python -m scripts.seed_demo`. More reviewers: `docker compose exec api python -m scripts.create_user <username> "<name>" clerk|approver <password>`.
 
 | Command | What it does |
