@@ -57,7 +57,7 @@ def approve(client, H, inv):
 def test_system_says_which_extractor_reads_the_invoices(client, H):
     r = client.get("/api/v1/system", headers=H).json()
     assert r["extractor"] == {"name": "rules", "model": None}
-    assert r["receipts"] == {"rules": 2, "gemini": 31, "of": 40}
+    assert r["receipts"] == {"rules": 3, "gemini": 31, "of": 40}
     assert isinstance(r["documents"], int)
     assert r["demo"]["state"] in ("idle", "loaded")
 

@@ -46,8 +46,14 @@ def write(s: dict, path: Path):
         g_name = str(g_cfg.get("llm_model", "Gemini")).replace("gemini-", "Gemini ").replace("-flash-lite", " Flash-Lite").replace("-flash", " Flash")
         g_rel = g_s.get("reliability", {})
         g_failed = g_rel.get("failed", 0)
-        g_note = (f"Both columns were measured on the same generated dataset (seed {g_cfg.get('seed')}, "
-                  f"{g_cfg.get('n_generated')} invoices) with the same code. ")
+        m_date, g_date = m_s.get("config", {}).get("run_date"), g_cfg.get("run_date")
+        if g_date and m_date and g_date != m_date:
+            g_note = (f"Both columns were measured on the same generated dataset (seed {g_cfg.get('seed')}, "
+                      f"{g_cfg.get('n_generated')} invoices). The rule-parser column is from this run ({m_date}); "
+                      f"the Gemini column is from the Gemini run of {g_date}, before the later code changes. ")
+        else:
+            g_note = (f"Both columns were measured on the same generated dataset (seed {g_cfg.get('seed')}, "
+                      f"{g_cfg.get('n_generated')} invoices) with the same code. ")
         if g_failed:
             causes = "; ".join(f"{k.replace(' | ', ', ')}: {v}" for k, v in g_s.get("failure_causes", {}).items())
             g_note += (f"{g_failed} of the {g_rel.get('documents')} documents failed in the Gemini run "

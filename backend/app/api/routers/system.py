@@ -18,7 +18,7 @@ log = logging.getLogger(__name__)
 
 # measured in EVALUATION.md on 40 real receipts from the SROIE benchmark:
 # company, date and total all right
-RECEIPTS = {"rules": 2, "gemini": 31, "of": 40}
+RECEIPTS = {"rules": 3, "gemini": 31, "of": 40}
 
 _demo = {"state": "idle", "error": None}
 _lock = threading.Lock()

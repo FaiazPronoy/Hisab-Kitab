@@ -135,7 +135,7 @@ def run(n: int, seed: int, include_scans: bool):
     scores["bangladesh"] = bd
     scores["ocr_engines"] = bench
     scores["config"] = {"llm_provider": s.llm_provider, "llm_model": s.llm_model if s.llm_provider != "mock" else "mock (rule parser)",
-                        "n_generated": n, "seed": seed}
+                        "n_generated": n, "seed": seed, "run_date": time.strftime("%Y-%m-%d")}
     OUT.mkdir(parents=True, exist_ok=True)
     p_name = "gemini" if s.llm_provider == "gemini" else "mock"
     (OUT / f"results_{p_name}.json").write_text(json.dumps(scores, indent=2, default=str), encoding="utf-8")
@@ -149,6 +149,10 @@ def run(n: int, seed: int, include_scans: bool):
                 "mock": json.loads(mock_p.read_text(encoding="utf-8")),
                 "gemini": json.loads(gemini_p.read_text(encoding="utf-8")),
             }
+            for side, p in (("mock", mock_p), ("gemini", gemini_p)):
+                # results written before run_date was recorded carry their file date
+                cfg = scores["comparison"][side].setdefault("config", {})
+                cfg.setdefault("run_date", time.strftime("%Y-%m-%d", time.localtime(p.stat().st_mtime)))
         except Exception:
             pass
 
