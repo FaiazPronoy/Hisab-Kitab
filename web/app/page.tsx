@@ -101,9 +101,9 @@ function Welcome({ sys }: { sys: System }) {
       </p>
       <div className="mt-6 flex flex-wrap items-center gap-4">
         <Button onClick={start} pending={loading}>{loading ? t("Loading the demo batch", "ডেমো ব্যাচ লোড হচ্ছে") : t("Load the demo batch", "ডেমো ব্যাচ লোড করুন")}</Button>
-        <span className="text-[13px] text-muted">{t("13 files: clean, scanned, broken, a wrong total, new bank details, a ledger and purchase orders.", "১৩টি ফাইল: পরিষ্কার, স্ক্যান, ভাঙা, ভুল যোগফল, নতুন ব্যাংক তথ্য, লেজার আর ক্রয় আদেশ।")}</span>
+        <span className="text-[13px] text-muted">{t("About 15 files: clean, scanned and broken PDFs, a wrong total, new bank details, a ledger, purchase orders and Bangladeshi VAT invoices", "প্রায় ১৫টি ফাইল: পরিষ্কার, স্ক্যান আর ভাঙা PDF, ভুল যোগফল, নতুন ব্যাংক তথ্য, লেজার, ক্রয় আদেশ আর বাংলাদেশি ভ্যাট চালান")}</span>
       </div>
-      {loading && <p className="mt-3 text-sm text-ink2" role="status">{t("Reading 13 files. The pile fills in as each one is finished.", "১৩টি ফাইল পড়া হচ্ছে। প্রতিটি শেষ হলেই স্তূপে যোগ হবে।")}</p>}
+      {loading && <p className="mt-3 text-sm text-ink2" role="status">{t("Reading the files. The pile fills in as each one is finished.", "ফাইলগুলো পড়া হচ্ছে। প্রতিটি শেষ হলেই স্তূপে যোগ হবে।")}</p>}
       {(err || sys.demo.error) && <p className="mt-3 text-sm text-failed" role="alert">{err || sys.demo.error}</p>}
       <div className="mt-8 border-t border-rule pt-4"><Extractor sys={sys} /></div>
       </div>

@@ -1,6 +1,7 @@
 """Uploads a small demo batch through the running API: a clean PDF, a
 rotated scan, a corrupted PDF, a multi-invoice PDF, a wrong total, a
-ledger workbook, purchase orders and a CSV register. Then it signs in as the demo approver,
+ledger workbook, purchase orders, a CSV register and two Bangladeshi VAT
+invoices. Then it signs in as the demo approver,
 approves two clean invoices so the payments screen has work, and sends one
 more invoice from a known supplier with new bank details."""
 import os
@@ -48,6 +49,26 @@ def demo_purchase_orders(invs):
     p = OUT / "purchase_orders.xlsx"
     wb.save(p)
     return p
+
+
+def demo_bangladesh():
+    """Two taka invoices: a Mushak 6.3 VAT invoice, and one printed in Bangla
+    digits (only when a font with Bengali glyphs is installed)."""
+    from reportlab.lib.pagesizes import A4
+    from reportlab.pdfgen import canvas
+
+    from eval import bangladesh
+    rng = random.Random(21)
+    font = bangladesh.bengali_font()
+    out = []
+    for i, kind in enumerate(["mushak"] + (["bangla"] if font else [])):
+        inv = bangladesh.make(rng, 900 + i, kind)
+        p = OUT / f"{'mushak_6_3' if kind == 'mushak' else 'bangla_digits'}.pdf"
+        c = canvas.Canvas(str(p), pagesize=A4)
+        bangladesh.draw(c, inv, font)
+        c.save()
+        out.append(p)
+    return out
 
 
 def main(client=None, api_key=None):
@@ -100,6 +121,7 @@ def main(client=None, api_key=None):
         f"{i['invoice_number']};{i['invoice_date']};{i['supplier_name']};{i['total'].replace('.', ',')};{i['currency']}" for i in invs[5:8]),
         encoding="cp1252")
     files.append(csv)
+    files += demo_bangladesh()
 
     ids = send(client, h, files)
     wait(client, h, ids)
