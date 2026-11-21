@@ -2,21 +2,21 @@
 
 [![CI](https://github.com/FaiazPronoy/Hisab-Kitab/actions/workflows/ci.yml/badge.svg)](https://github.com/FaiazPronoy/Hisab-Kitab/actions/workflows/ci.yml)
 
-**A document intelligence system for accounts payable: it reads invoices, receipts, scans and spreadsheets, checks them, sends anything doubtful to a reviewer and pays what is approved.**
+**Accounts payable for a small finance team: it reads supplier invoices, receipts, scans and spreadsheets, checks every value against the page, sends doubtful ones to the right reviewer, shows what is due, pays what is approved and exports it to Tally.**
 Every extracted value points to the line it came from on the page. If the system cannot find a value in the document, it does not keep it.
 
 | | |
 |---|---|
 | **Type** | Take-home project, solo (not for a course) |
 | **Made by** | Faiaz Abrar Zaman Pronoy |
-| **History** | Built in November 2026: the pipeline in five days, then reviewer roles, supplier memory and payments |
-| **Docs** | [Architecture](docs/architecture.md), [Database schema](docs/schema.md), [API](docs/api.md), [Design decisions](DECISIONS.md), [Evaluation](EVALUATION.md) |
+| **History** | Built in November 2026: the pipeline in five days, then reviewer roles, supplier memory and payments, then Bangladeshi VAT invoices, payment runs, accounting export and the rest of the AP workflow |
+| **Docs** | [Architecture](docs/architecture.md), [Database schema](docs/schema.md), [API](docs/api.md), [Accounting export](docs/accounting-export.md), [Design decisions](DECISIONS.md), [Evaluation](EVALUATION.md) |
 
 | | |
 |---|---|
-| ![Review workstation: an invoice stopped for new bank details](docs/images/workstation.png) | ![Suspected duplicate side by side](docs/images/compare.png) |
-| ![Reconciliation against a payment ledger](docs/images/reconciliation.png) | ![Payment file from approved invoices](docs/images/payments.png) |
-| ![Search](docs/images/search.png) | ![Metrics](docs/images/metrics.png) |
+| ![Review workstation: a value boxed on the page image, an invoice stopped for new bank details](docs/images/workstation.png) | ![Sign in: a Mushak 6.3 invoice filed in a manila folder](docs/images/sign-in.png) |
+| ![Inbox: the review pile with the worst problem boxed on the top invoice](docs/images/inbox.png) | ![What is due, grouped by due date with totals per currency](docs/images/due.png) |
+| ![Payment runs from plan to bank file to paid](docs/images/payments.png) | ![A supplier file with its bank details history](docs/images/supplier.png) |
 
 ---
 
@@ -51,11 +51,26 @@ Every extracted value points to the line it came from on the page. If the system
 - Reviewers sign in. A clerk approves invoices under a limit; larger ones need an approver, and whoever changed the amounts on a large invoice cannot also approve it
 - Supplier memory: when a reviewer fixes a field, the label printed before the value is remembered for that supplier and used on its next invoices. A value found this way still has to be on the page
 - A suspected duplicate opens side by side with the invoice it resembles
-- Light and dark themes, and layouts for phone, tablet and desktop
+- Light and dark themes, English and Bangla, and layouts for phone, tablet and desktop
 
-**Paying**
-- Approved invoices become an ISO 20022 `pain.001` payment file or a CSV for bank upload
-- An invoice in a payment file is locked, so it cannot be changed or paid twice
+**Bangladeshi invoices**
+- Taka amounts with `৳`, `Tk` or `BDT`, in lakh and crore grouping such as `1,25,000.00`
+- Amounts and dates printed in Bangla digits (`৳১,২৫,০০০.০০`), read and grounded like any other value
+- The seller's 13 digit BIN is read from the page with its line; a Mushak 6.3 VAT invoice without one, or with a wrong length, is flagged
+- VAT must be at a Bangladesh rate: 15%, or the reduced 10%, 7.5% and 5%
+
+**Knowing what is due and paying it**
+- What is due: every unpaid invoice as overdue, due in the next seven days, due later or with no due date, with totals per currency
+- Payment runs: approved invoices grouped for one payment date; an approver makes its ISO 20022 `pain.001` or CSV bank file, then marks the run paid
+- An invoice in a bank file is locked, so it cannot be changed or paid twice
+- Export approved and paid invoices to CSV or to Tally XML vouchers (purchase, payment and debit note), [field mapping here](docs/accounting-export.md)
+
+**Working as a team**
+- Notes on each invoice, kept in its audit log; `@name` mentions a colleague, who sees it on their Inbox
+- An admin adds reviewers, sets their role and approval limit, and disables people who leave, in the app
+- Several clean invoices can be approved at once; each one still passes the approval limit and four-eyes rule, and one with an error has to be opened
+- A watched inbox folder (a subfolder per sender) and, when credentials are set, a mailbox: their files are read like uploads, with the sender recorded
+- Supplier files: each supplier's invoices, approved bank details and their history, usual amounts, currencies and the labels supplier memory has learned
 
 **Search and background work**
 - Keyword, semantic and combined search with filters
@@ -75,7 +90,7 @@ Every extracted value points to the line it came from on the page. If the system
 | Spreadsheets | openpyxl, python-calamine, charset-normalizer |
 | LLM | Google Gemini (Flash-Lite), or an offline rule-based extractor for runs without a key |
 | Embeddings | fastembed with `BAAI/bge-small-en-v1.5`, run locally |
-| Web app | Next.js, React, TypeScript, Tailwind CSS, TanStack Query |
+| Web app | Next.js, React, TypeScript, Tailwind CSS, TanStack Query; Schibsted Grotesk, Spline Sans Mono and Noto Serif Bengali |
 | Tests | pytest against a real PostgreSQL, ruff |
 
 ---
@@ -107,7 +122,7 @@ More detail in [docs/architecture.md](docs/architecture.md) and [DECISIONS.md](D
 
 ## Results
 
-Measured with `make eval` on 180 generated invoices (126 in the scored test split), 45 simulated scans, 12 multi-invoice PDFs, a ledger with planted mismatches, six broken files, 30 invoices from six recurring suppliers and 40 real receipts from the public SROIE benchmark. Full tables in [EVALUATION.md](EVALUATION.md).
+Measured with `make eval` on 180 generated invoices (126 in the scored test split), 45 simulated scans, 12 multi-invoice PDFs, a ledger with planted mismatches, six broken files, 30 invoices from six recurring suppliers, 40 real receipts from the public SROIE benchmark and 36 generated Bangladeshi invoices. Full tables in [EVALUATION.md](EVALUATION.md). The rule-parser column is from the run of 21 November 2026; the Gemini column is from the Gemini run of 12 November, on the same dataset, before the Bangladeshi changes.
 
 | Metric | Offline rule parser | Gemini 3.5 Flash-Lite |
 |---|---|---|
@@ -119,7 +134,7 @@ Measured with `make eval` on 180 generated invoices (126 in the scored test spli
 | Multi-invoice PDFs split correctly | 12 of 12 | 12 of 12 |
 | Documents processed without a pipeline failure | 1.000 | 0.979 |
 | LLM cost for the whole run | $0 | $1.06 |
-| Real receipts (SROIE, 40): company, date and total all right | 2 of 40 | 31 of 40 |
+| Real receipts (SROIE, 40): company, date and total all right | 3 of 40 | 31 of 40 |
 
 Cost is estimated from token counts at paid-tier prices. The run used the free AI Studio tier, so nothing was billed. In the Gemini run 5 of 237 documents failed because the Gemini service answered 503 (busy), and the eval does not retry. Those 5 count as misses in the Gemini column. Every wrong invoice Gemini did read (16 of 16) went to review. In the app, workers retry these errors with backoff.
 
@@ -131,7 +146,8 @@ Other measured results (offline parser unless a line says otherwise):
 - Broken files (truncated, renamed, empty, encrypted, fake workbook, wrong type): 6 of 6 handled with the right error
 - Supplier memory: six suppliers print their invoice number after a label the parser does not know. After one correction per supplier, the number was right on 24 of their next 24 invoices with memory on and 0 of 24 with it off; the reviewer fixed 6 numbers instead of 28
 - Changed bank details: 2 of 2 planted IBAN changes stopped, no false alarm on 22 genuine invoices from the same suppliers
-- Real receipts from the public SROIE benchmark (40 scans): Gemini got company 34, date 37 and total 39 right; the rule parser, which looks for printed labels, 15, 14 and 17
+- Real receipts from the public SROIE benchmark (40 scans): Gemini got company 34, date 37 and total 39 right; the rule parser, which looks for printed labels, 15, 14 and 20
+- Bangladeshi invoices (26 in the test split: Mushak 6.3 VAT invoices, Tk amounts in lakh grouping, Bangla digits): every key field right on 19 of 19 clean invoices, seller BIN read exactly on 12 of 12; planted problems caught 7 of 7 (wrong VAT rate 2, wrong total 1, a BIN with a digit missing 4), no false alarm on the clean ones. These invoices are generated by `eval/bangladesh.py`, so real ones will be messier
 
 Large files, one worker with two processes:
 
@@ -173,9 +189,9 @@ The sign in page has a one-tap button for each person.
 | Role | Username | Password |
 |---|---|---|
 | Clerk | `nadia` | `demo-clerk` |
-| Approver | `farhan` | `demo-approver` |
+| Approver and admin | `farhan` | `demo-approver` |
 
-A clerk corrects invoices and approves those under 10,000. Larger invoices and changed bank details need the approver.
+A clerk corrects invoices and approves those under 10,000. Larger invoices and changed bank details need the approver, who is also the admin and can add more reviewers on the People page. The two demo people are created on first start when nobody exists yet.
 
 ---
 
@@ -200,12 +216,12 @@ On first open the app shows a short welcome with one button, **Load the demo bat
 
 ### Use Gemini for real documents
 
-Without a key the app reads invoices with the offline rule parser. It is exact on the generated test invoices but it looks for printed labels, so on 40 real shop receipts it got company, date and total all right on 2 of 40. Gemini got 31 of 40. To switch:
+Without a key the app reads invoices with the offline rule parser. It is exact on the generated test invoices but it looks for printed labels, so on 40 real shop receipts it got company, date and total all right on 3 of 40. Gemini got 31 of 40. To switch:
 
 1. Get a free API key at <https://aistudio.google.com/apikey>.
 2. In `.env`, set `LLM_PROVIDER=gemini` and `GEMINI_API_KEY=<your key>`, then run `docker compose up -d` again.
 
-On Windows without `make`, run the command after the colon in the Makefile, for example `docker compose exec api python -m scripts.seed_demo`. More reviewers: `docker compose exec api python -m scripts.create_user <username> "<name>" clerk|approver <password>`.
+On Windows without `make`, run the command after the colon in the Makefile, for example `docker compose exec api python -m scripts.seed_demo`. More reviewers are added on the People page, or with `docker compose exec api python -m scripts.create_user <username> "<name>" clerk|approver <password>`.
 
 | Command | What it does |
 |---|---|
@@ -234,15 +250,20 @@ Copy `.env.example` to `.env`. The `.env` file is never committed.
 | `APPROVAL_LIMIT` | invoices at or above this total need an approver (default 10000) |
 | `SUPPLIER_MEMORY` | learn labels from corrections (default `true`) |
 | `PAYER_NAME`, `PAYER_IBAN`, `PAYER_BIC` | the paying company written into `pain.001` files |
+| `TALLY_COMPANY`, `TALLY_CURRENCY`, `TALLY_PURCHASE_LEDGER`, `TALLY_VAT_LEDGER`, `TALLY_BANK_LEDGER` | the Tally company, its currency and the ledgers vouchers post to |
+| `INBOX_DIR` | watched folder; files dropped in (a subfolder per sender) are read every minute. `./inbox` in Docker |
+| `IMAP_HOST`, `IMAP_USER`, `IMAP_PASSWORD`, `IMAP_FOLDER` | a mailbox whose unread attachments are read; off unless the first three are set |
+| `DEMO_USERS` | create the demo clerk and approver when nobody exists yet (default `true`) |
 
 ---
 
 ## Tests
 
-- `make test` runs **201 tests** against a real PostgreSQL, with Celery tasks run inline
+- `make test` runs **232 tests** against a real PostgreSQL, with Celery tasks run inline
 - They cover file checks, OCR fallbacks, spreadsheet parsing, extraction and grounding, every validation rule at its tolerance, duplicates, reconciliation, the API, corrections and audit, reprocessing failed pages, recovery of stuck jobs and broken LLM answers
 - And the review side: sign-in and roles, the approval limit and four-eyes rule, supplier memory, changed bank details, ledger and invoice-list sheets, purchase order matching, and payment files checked against the pain.001 structure
-- GitHub Actions runs the tests, ruff and the web build on every push
+- And the product around it: Bangladeshi amounts, Bangla digits, BIN and Mushak 6.3 checks, supplier files, what is due, payment runs from plan to paid, Tally and CSV export that balances, notes with mentions, people and personal limits, the inbox folder and mailbox, and bulk approval under the same rules
+- GitHub Actions runs the tests, ruff and the web build on every push, then publishes the `api` and `web` images
 
 ---
 
@@ -252,12 +273,13 @@ Copy `.env.example` to `.env`. The `.env` file is never committed.
 backend/
   app/api/           routes, auth, response shapes
   app/pipeline/      ingest, pdf, ocr, sheets, layout, segment, extract, validate, reconcile, index,
-                     memory (supplier labels), payments (pain.001 and CSV)
+                     memory (supplier labels), payments (pain.001 and CSV), accounting (CSV and Tally),
+                     inbox (watched folder and mailbox)
   app/workers/       Celery app and tasks
   app/db/            models and migrations
   config/            validation.yaml
   tests/             unit and integration tests
-eval/                dataset generator, scan simulator, runner, scorer, report
+eval/                dataset generators (including Bangladeshi invoices), scan simulator, runner, scorer, report
 web/                 Next.js app
 docs/                architecture, schema, API, screenshots
 scripts/             demo seed, reviewer accounts, large-file benchmark
