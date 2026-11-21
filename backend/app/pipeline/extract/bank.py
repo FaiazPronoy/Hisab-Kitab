@@ -35,3 +35,30 @@ def _rec(value, kind, ln, quote):
 
 def mask(acct: str | None) -> str:
     return "" if not acct else ("..." + acct[-4:] if len(acct) > 4 else acct)
+
+
+# Bangladesh: the 13 digit Business Identification Number (BIN) is the VAT
+# registration number on every VAT invoice. A Mushak 6.3 shows the seller's
+# BIN first and the buyer's BIN later, so a line labelled for the buyer is skipped.
+BIN_LABEL = re.compile(
+    r"(?:\bBIN\b|বিআইএন|VAT\s*Reg(?:istration)?\.?\s*(?:No\.?|Number)?)\s*(?:No\.?)?\s*[:#.]?\s*([\d০-৯][\d০-৯\s-]{7,22}[\d০-৯])", re.I)
+BUYER = re.compile(r"buyer|customer|purchaser|bill\s*to|ক্রেতা", re.I)
+MUSHAK = re.compile(r"mushak\s*[-‑]?\s*6\.3|মূসক\s*[-‑]?\s*৬\.৩", re.I)
+
+
+def find_bin(lines: list[dict]) -> dict | None:
+    """The seller's BIN with the line it came from. The value keeps every
+    digit found, so a wrong length is reported by a check, not hidden."""
+    from app.pipeline.extract.normalize import ascii_digits
+    for ln in lines:
+        text = ln.get("text") or ""
+        for m in BIN_LABEL.finditer(text):
+            if BUYER.search(text[:m.start()][-30:]):
+                continue
+            digits = re.sub(r"\D", "", ascii_digits(m.group(1)))
+            return _rec(digits, "bin", ln, m.group(0))
+    return None
+
+
+def is_mushak(text: str) -> bool:
+    return bool(MUSHAK.search(text or ""))

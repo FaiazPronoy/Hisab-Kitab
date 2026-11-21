@@ -7,13 +7,15 @@ from decimal import Decimal, InvalidOperation
 
 from rapidfuzz import fuzz
 
+from app.pipeline.extract.normalize import ascii_digits
+
 NUMERIC_TOKENS = re.compile(r"\(?[-+]?[$€£৳₹]?\s*\d[\d.,'  ]*\d\)?|\b\d+\b")
 
 
 def parse_token_amount(token: str, style: str = "us") -> Decimal | None:
     if not token:
         return None
-    s = str(token).strip()
+    s = ascii_digits(str(token).strip())
     if not s:
         return None
     neg = False
@@ -39,7 +41,8 @@ def parse_token_amount(token: str, style: str = "us") -> Decimal | None:
     elif has_comma:
         if re.fullmatch(r"\d+,\d{3}", num):
             num = num.replace(",", ".") if style == "eu" else num.replace(",", "")
-        elif re.fullmatch(r"\d{1,3}(?:,\d{3})+", num):
+        elif re.fullmatch(r"\d{1,3}(?:,\d{3})+", num) or re.fullmatch(r"\d{1,2}(?:,\d{2})+,\d{3}", num):
+            # 1,250,000 or the lakh grouping 12,50,000
             num = num.replace(",", "")
         else:
             num = num.replace(",", ".")
@@ -79,6 +82,7 @@ def _extract_decimals(text: str, style: str = "us") -> list[Decimal]:
 
 def _extract_candidate_dates(quote: str) -> list[date]:
     from app.pipeline.extract.normalize import MONTHS, _mk
+    quote = ascii_digits(quote or "")
     candidates = []
     for m in re.finditer(r"\b(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})\b", quote):
         d = _mk(int(m.group(1)), int(m.group(2)), int(m.group(3)))
@@ -146,8 +150,8 @@ def value_in_quote(field: str, value: str, quote: str, kind: str, style: str = "
         return False
 
     if field in ("invoice_number", "po_number"):
-        v_norm = re.sub(r"[^A-Za-z0-9]", "", value).upper()
-        q_norm = re.sub(r"[^A-Za-z0-9]", "", quote).upper()
+        v_norm = re.sub(r"[^A-Za-z0-9]", "", ascii_digits(value)).upper()
+        q_norm = re.sub(r"[^A-Za-z0-9]", "", ascii_digits(quote)).upper()
         return bool(v_norm) and v_norm in q_norm
 
     if field in ("supplier_name", "customer_name"):

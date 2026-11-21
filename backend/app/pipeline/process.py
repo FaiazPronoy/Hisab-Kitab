@@ -448,6 +448,8 @@ def _save_invoice(db, doc, pages, result, **loc):
         inv.supplier_norm, _ = memory.canonical_supplier(db, inv.supplier_name)
     if result.get("bank"):
         inv.bank_account, inv.bank_evidence = result["bank"]["value"], result["bank"]
+    if result.get("bin"):
+        inv.supplier_bin, inv.bin_evidence = result["bin"]["value"][:20], result["bin"]
     db.add(inv)
     db.flush()
     for name, r in result["fields"].items():
@@ -485,7 +487,7 @@ def revalidate(db, inv: Invoice, pages_failed: int = 0):
         inv.status = "ledger" if inv.document.role == "ledger" else "po"
         return []
     values = {c: getattr(inv, c) for c in ("invoice_number", "invoice_date", "due_date", "supplier_name", "customer_name",
-                                           "currency", "subtotal", "tax", "discount", "shipping", "total")}
+                                           "currency", "subtotal", "tax", "discount", "shipping", "total", "supplier_bin")}
     values["doc_type"] = inv.doc_type
     items = [{"quantity": i.quantity, "unit_price": i.unit_price, "amount": i.amount} for i in inv.line_items]
     meta = field_meta(inv)

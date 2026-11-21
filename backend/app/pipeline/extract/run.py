@@ -13,7 +13,7 @@ from app.pipeline.extract.normalize import (
     infer_day_first, norm_invoice_number, norm_supplier, number_style, parse_amount, parse_currency, parse_date,
 )
 from app.pipeline import memory
-from app.pipeline.extract.bank import find_bank
+from app.pipeline.extract.bank import find_bank, find_bin, is_mushak
 from app.pipeline.extract.providers import call_structured
 from app.pipeline.extract.schema import AMOUNTS, DATES, SCALARS, Field_, InvoiceOut, LineItemOut
 
@@ -72,6 +72,8 @@ def extract_segment(db, pages, image_loader=None, force_vision: bool = False) ->
         flags.append("suspicious_content")
     if len(pages) > LONG_SEGMENT:
         flags.append("long_segment")
+    if is_mushak(full_text):
+        flags.append("mushak_6_3")
 
     out = call_structured(db, purpose="extract", version=prompts.EXTRACT_VERSION, schema=InvoiceOut,
                           system=prompts.EXTRACT_SYSTEM, user=prompts.EXTRACT_USER.format(hints=hints(doc), document=doc))
@@ -130,6 +132,7 @@ def extract_segment(db, pages, image_loader=None, force_vision: bool = False) ->
 
     result = normalize(fields, out, full_text, lines, flags, source, min_q)
     result["bank"] = find_bank(lines)
+    result["bin"] = find_bin(lines)
     return result
 
 

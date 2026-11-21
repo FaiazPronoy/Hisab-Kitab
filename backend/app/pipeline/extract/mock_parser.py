@@ -10,16 +10,16 @@ LINE = re.compile(r"^\[([A-Z]\d+:[A-Z0-9]+)\] (.*)$", re.M)
 AMOUNT = r"[-(]?\s*(?:[A-Z]{3}\s*)?[$€£৳₹]?\s*\d[\d.,' ]*\d(?:\s*[A-Z]{3})?\)?"
 
 LABELS = {
-    "invoice_number": r"(?:tax\s+)?invoice\s*(?:no\.?|number|#|num)|inv\s*(?:no\.?|#)|receipt\s*(?:no\.?|#)|credit\s+note\s*(?:no\.?|#)|bill\s*no\.?",
+    "invoice_number": r"(?:tax\s+)?invoice\s*(?:no\.?|number|#|num)|inv\s*(?:no\.?|#)|receipt\s*(?:no\.?|#)|credit\s+note\s*(?:no\.?|#)|bill\s*no\.?|challan\s*(?:no\.?|number|#)",
     "invoice_date": r"(?:invoice|issue|bill)?\s*date(?!\s*due)|dated",
     "due_date": r"due\s*date|payment\s+due|due",
     "po_number": r"p\.?o\.?\s*(?:no\.?|number|#)?|purchase\s+order",
-    "subtotal": r"sub[\s-]?total|net\s+amount|total\s+before\s+tax",
+    "subtotal": r"sub[\s-]?total|net\s+amount|total\s+before\s+tax|taxable\s+value",
     "tax": r"(?:total\s+)?(?:tax|vat|gst|mwst|ust)(?:\s*\(?\d+(?:[.,]\d+)?\s*%\)?)?(?:\s+amount)?",
     "discount": r"discount",
     "shipping": r"shipping|delivery|freight",
-    "total": r"(?:grand\s+)?total(?:\s+due)?|amount\s+due|balance\s+due|total\s+amount",
-    "customer_name": r"bill(?:ed)?\s+to|customer|sold\s+to|client",
+    "total": r"(?:grand\s+)?total(?:\s+due|\s+payable)?|amount\s+due|balance\s+due|total\s+amount",
+    "customer_name": r"bill(?:ed)?\s+to|customer|sold\s+to|client|buyer",
     "supplier_name": r"from|supplier|vendor|seller",
 }
 HEADER_WORDS = re.compile(r"description|item|product", re.I)
@@ -100,7 +100,7 @@ def parse_invoice(doc: str) -> InvoiceOut:
                 break
     ccy = None
     for lid, text in lines:
-        m = re.search(r"\b(USD|EUR|GBP|BDT|INR|AUD|CAD|SGD|JPY|CHF)\b|[€£৳₹]", text)
+        m = re.search(r"\b(USD|EUR|GBP|BDT|INR|AUD|CAD|SGD|JPY|CHF|Tk)\b|[€£৳₹]", text)
         if m:
             ccy = (m.group(0), lid, m.group(0))
             break

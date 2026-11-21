@@ -4,7 +4,8 @@ from app.db.models import Document, Invoice
 
 
 def doc_out(d: Document, detail: bool = False) -> dict:
-    out = {"id": str(d.id), "filename": d.filename, "kind": d.kind, "role": d.role, "status": d.status, "size_bytes": d.size_bytes,
+    out = {"id": str(d.id), "filename": d.filename, "kind": d.kind, "role": d.role, "source": d.source or "upload", "sender": d.sender,
+           "status": d.status, "size_bytes": d.size_bytes,
            "page_count": d.page_count, "pages_done": d.pages_done, "pages_failed": d.pages_failed,
            "error_code": d.error_code, "error_message": d.error_message, "created_at": d.created_at.isoformat()}
     if detail:
@@ -46,7 +47,8 @@ def inv_summary(i: Invoice) -> dict:
             "invoice_number": i.invoice_number, "invoice_date": _s(i.invoice_date), "supplier_name": i.supplier_name,
             "customer_name": i.customer_name, "currency": i.currency, "total": _m(i.total),
             "page_start": i.page_start, "page_end": i.page_end, "sheet_name": i.sheet_name, "row_index": i.row_index,
-            "overall_confidence": i.overall_confidence,
+            "overall_confidence": i.overall_confidence, "paid": i.paid_at is not None,
+            "payment_run_id": _s(i.payment_run_id),
             "findings": {sev: sum(f.severity == sev for f in i.findings) for sev in ("critical", "error", "warning", "info")}}
 
 
@@ -56,6 +58,7 @@ def inv_detail(i: Invoice, corrections) -> dict:
         "version": i.version, "flags": i.flags or [], "filename": i.document.filename if i.document else None,
         "document_role": i.document.role if i.document else None,
         "bank_account": i.bank_account, "bank_evidence": i.bank_evidence,
+        "supplier_bin": i.supplier_bin, "bin_evidence": i.bin_evidence, "supplier_key": i.supplier_norm,
         "approved_by": i.approved_by, "approved_at": i.approved_at.isoformat() if i.approved_at else None,
         "payment_batch_id": _s(i.payment_batch_id), "boundary_confidence": i.boundary_confidence,
         "subtotal": _m(i.subtotal), "tax": _m(i.tax), "discount": _m(i.discount), "shipping": _m(i.shipping),

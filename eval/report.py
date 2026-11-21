@@ -190,6 +190,34 @@ def write(s: dict, path: Path):
             "The rule parser looks for printed labels such as \"Total\", which receipts often leave out.",
             "",
         ]
+    if s.get("bangladesh") and s["bangladesh"].get("n"):
+        bd = s["bangladesh"]
+        gb = (s.get("comparison") or {}).get("gemini", {}).get("bangladesh")
+        names = {"mushak": "Mushak 6.3 VAT invoice", "tk": "Tk amounts, lakh grouping", "bangla": "Bangla digits and the taka sign"}
+        rows = [[names.get(k, k), v["n"], v["macro_f1"], v["all_key_fields_correct"]] for k, v in bd["by_kind"].items()]
+        planted = [[p, v["rule"], f"{v['caught']} of {v['n']}"] for p, v in bd["planted"].items()]
+        ex = bd["extraction"]
+        lines += [
+            "## Bangladeshi invoices",
+            "",
+            f"Generated taka invoices in three kinds: Mushak 6.3 VAT invoices with the seller's and buyer's BIN, "
+            "commercial invoices with Tk amounts in lakh grouping (1,25,000.00), and invoices with amounts and dates in Bangla digits "
+            "and the ৳ sign. A quarter carry a planted problem. Scored on the test split only "
+            f"({bd['n']} invoices, {ex['n']} without a planted problem)."
+            + ("" if bd.get("bangla_digits_included") else " No Bengali font was installed, so the Bangla-digit kind was left out of this run."),
+            "",
+            _t(["Kind", "n", "Field F1 (macro)", "Every key field right"], rows),
+            "",
+            f"Overall on clean invoices: field F1 {ex['macro_f1']}, every key field right {ex['all_key_fields_correct']}, "
+            f"line item F1 {ex['line_items']['f1']}. Seller BIN read exactly: {bd['bin']['right']} of {bd['bin']['n']}.",
+            "",
+            _t(["Planted problem", "Rule", "Caught"], planted),
+            "",
+            f"False alarms: {bd['false_alarms']['flagged']} of {bd['false_alarms']['n_clean']} clean invoices got a Bangladesh check "
+            "(VAT_RATE_BD, BIN_MISSING or BIN_INVALID)."
+            + (f" Gemini: field F1 {gb['extraction']['macro_f1']}, every key field right {gb['extraction']['all_key_fields_correct']}." if gb else ""),
+            "",
+        ]
     if s.get("learning"):
         lr = s["learning"]
         n_sup, each = lr["suppliers"], lr["invoices_each"]

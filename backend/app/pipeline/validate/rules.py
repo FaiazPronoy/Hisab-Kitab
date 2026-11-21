@@ -106,6 +106,8 @@ def check(inv: dict, meta: dict, items: list[dict], tax_lines: list[dict], flags
             if rate < 0 or rate > Decimal(str(cfg["tax_rate"]["max_plausible"])):
                 out.append(F("TAX_RATE", "warning", "tax", f"Effective tax rate {rate:.1%} looks wrong.", actual=f"{rate:.4f}"))
 
+    out += bangladesh(inv, sub_to_use, disc, tax, flags, cfg)
+
     if total is not None:
         if (total <= 0 and not credit) or abs(total) > cfg["amount"]["absurd_total"]:
             out.append(F("AMOUNT_SANITY", "warning", "total", "The total is zero, negative or implausibly large.", actual=total))
@@ -140,6 +142,31 @@ def check(inv: dict, meta: dict, items: list[dict], tax_lines: list[dict], flags
         out.append(F("EXTRACTION_FAILED", "error", None, "The extraction model returned no usable answer."))
     if "long_segment" in flags:
         out.append(F("LONG_SEGMENT", "info", None, "Invoice spans many pages; header fields were read from the first and last pages."))
+    return out
+
+
+def bangladesh(inv: dict, base, disc, tax, flags: list[str], cfg: dict) -> list[dict]:
+    """Taka invoices and Mushak 6.3 VAT invoices: the VAT must be charged at a
+    Bangladesh rate, and a Mushak 6.3 must carry the seller's 13 digit BIN."""
+    bd = cfg["bangladesh"]
+    mushak = "mushak_6_3" in flags
+    if inv.get("currency") != "BDT" and not mushak:
+        return []
+    out = []
+    net = base - disc if base is not None else None
+    if tax and net and net > 0:
+        rate = tax / net
+        rates = [Decimal(str(r)) for r in bd["vat_rates"]]
+        if all(abs(rate - r) > Decimal(str(bd["vat_rate_tolerance"])) for r in rates):
+            allowed = ", ".join(f"{r * 100:g}%" for r in rates)
+            out.append(F("VAT_RATE_BD", "warning", "tax",
+                         f"VAT is {rate:.2%} of the net amount; Bangladesh VAT is {allowed}.", actual=f"{rate:.4f}"))
+    b = inv.get("supplier_bin")
+    if b and (len(b) != bd["bin_digits"] or not b.isdigit()):
+        out.append(F("BIN_INVALID", "warning", "supplier_bin",
+                     f"The seller's BIN has {len(b)} digits; a BIN has {bd['bin_digits']}.", actual=b))
+    elif mushak and not b:
+        out.append(F("BIN_MISSING", "warning", "supplier_bin", "A Mushak 6.3 VAT invoice must show the seller's BIN; none was found."))
     return out
 
 

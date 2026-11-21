@@ -58,3 +58,10 @@ risk:
 po:
   supplier_min: 85
   over_abs: 0.05
+
+# Bangladesh VAT (app/pipeline/validate/rules.py). The VAT Act 2012 sets 15%
+# as the standard rate; 10%, 7.5% and 5% are the reduced rates.
+bangladesh:
+  vat_rates: [0.15, 0.10, 0.075, 0.05]
+  vat_rate_tolerance: 0.002
+  bin_digits: 13

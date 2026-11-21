@@ -3,8 +3,17 @@ import re
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
-EU_NUM = re.compile(r"\d{1,3}(?:\.\d{3})+,\d{1,2}\b|\b\d+,\d{2}\b(?!\d)")
-US_NUM = re.compile(r"\d{1,3}(?:,\d{3})+\.\d{1,2}\b|\b\d+\.\d{2}\b")
+# "12,50" counts as European only when it is not part of a longer grouped
+# number: in the lakh grouping 1,25,000.00 the "1,25" must not vote EU
+EU_NUM = re.compile(r"\d{1,3}(?:\.\d{3})+,\d{1,2}\b|(?<![\d,.])\d+,\d{2}(?![\d,.])")
+US_NUM = re.compile(r"\d{1,2}(?:,\d{2})+,\d{3}\.\d{1,2}\b|\d{1,3}(?:,\d{3})+\.\d{1,2}\b|\b\d+\.\d{2}\b")
+
+# Bangla digits ০ to ৯ read as 0 to 9
+BN_DIGITS = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
+
+
+def ascii_digits(s: str) -> str:
+    return s.translate(BN_DIGITS) if s else s
 
 CURRENCY_SYMBOLS = {"€": "EUR", "£": "GBP", "¥": "JPY", "₹": "INR", "৳": "BDT", "Tk": "BDT", "₽": "RUB", "₩": "KRW"}
 DOLLAR_PREFIX = {"US$": "USD", "A$": "AUD", "AU$": "AUD", "C$": "CAD", "CA$": "CAD", "NZ$": "NZD", "S$": "SGD", "HK$": "HKD"}
@@ -18,7 +27,7 @@ MONTHS = {m: i for i, m in enumerate(
 
 def number_style(texts: list[str]) -> str:
     """'eu' (1.234,56) or 'us' (1,234.56), voted over every amount on the document."""
-    joined = "\n".join(t for t in texts if t)
+    joined = ascii_digits("\n".join(t for t in texts if t))
     eu, us = len(EU_NUM.findall(joined)), len(US_NUM.findall(joined))
     return "eu" if eu > us else "us"
 
@@ -30,7 +39,7 @@ def parse_amount(raw, style: str = "us") -> Decimal | None:
         return Decimal(raw)
     if isinstance(raw, float):
         return Decimal(str(raw))
-    s = str(raw).strip()
+    s = ascii_digits(str(raw).strip())
     if not s:
         return None
     neg = False
@@ -76,7 +85,7 @@ def parse_currency(raw: str | None) -> tuple[str | None, bool]:
             return code, False
     if "$" in s:
         return "USD", True
-    if re.search(r"\b(taka|tk)\b", s, re.I):
+    if re.search(r"\b(taka|tk)\b", s, re.I) or "টাকা" in s:
         return "BDT", False
     return None, False
 
@@ -98,7 +107,7 @@ def parse_date(raw, day_first: bool | None = None) -> tuple[date | None, bool]:
         return raw.date(), False
     if isinstance(raw, date):
         return raw, False
-    s = str(raw).strip()
+    s = ascii_digits(str(raw).strip())
     m = re.search(r"(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})", s)
     if m:
         return _mk(int(m[1]), int(m[2]), int(m[3])), False
@@ -127,7 +136,7 @@ def infer_day_first(texts: list[str], currency: str | None) -> bool | None:
     """Unambiguous dates elsewhere on the document decide; then currency."""
     votes = 0
     for t in texts:
-        for a, b in re.findall(r"\b(\d{1,2})[-/.](\d{1,2})[-/.]\d{2,4}\b", t or ""):
+        for a, b in re.findall(r"\b(\d{1,2})[-/.](\d{1,2})[-/.]\d{2,4}\b", ascii_digits(t or "")):
             a, b = int(a), int(b)
             if a > 12 >= b:
                 votes += 1
@@ -156,7 +165,7 @@ def norm_supplier(name: str | None) -> str | None:
 def norm_invoice_number(num: str | None) -> str | None:
     if not num:
         return None
-    s = re.sub(r"[\s\-_/.#:]", "", str(num).upper())
+    s = re.sub(r"[\s\-_/.#:]", "", ascii_digits(str(num)).upper())
     s = re.sub(r"^(INVOICE|INV|NO|NUMBER)+", "", s) or s
     return s or None
 
