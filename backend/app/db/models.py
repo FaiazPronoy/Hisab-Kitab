@@ -33,6 +33,8 @@ class Document(Base):
     storage_key: Mapped[str] = mapped_column(String(100))
     kind: Mapped[str] = mapped_column(String(20))  # pdf | image | sheet
     role: Mapped[str | None] = mapped_column(String(20))  # sheets only: invoices | ledger
+    source: Mapped[str | None] = mapped_column(String(20), default="upload")  # upload | inbox | email | demo
+    sender: Mapped[str | None] = mapped_column(String(255))  # email address or inbox subfolder
     status: Mapped[str] = mapped_column(String(30), default="queued", index=True)
     page_count: Mapped[int] = mapped_column(Integer, default=0)
     pages_done: Mapped[int] = mapped_column(Integer, default=0)
@@ -102,9 +104,13 @@ class Invoice(Base):
     flags: Mapped[list | None] = mapped_column(JSONB)
     bank_account: Mapped[str | None] = mapped_column(String(64))
     bank_evidence: Mapped[dict | None] = mapped_column(JSONB)
+    supplier_bin: Mapped[str | None] = mapped_column(String(20))  # Bangladesh VAT registration (BIN)
+    bin_evidence: Mapped[dict | None] = mapped_column(JSONB)
     approved_by: Mapped[str | None] = mapped_column(String(100))
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     payment_batch_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), index=True)
+    payment_run_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), index=True)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     version: Mapped[int] = mapped_column(Integer, default=1)
     search_tsv: Mapped[str | None] = mapped_column(TSVECTOR)
     embedding = mapped_column(Vector(EMBED_DIM), nullable=True)
@@ -285,6 +291,10 @@ class User(Base):
     name: Mapped[str] = mapped_column(String(100))
     role: Mapped[str] = mapped_column(String(20), default="clerk")  # clerk | approver
     password_hash: Mapped[str] = mapped_column(String(200))
+    is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # the largest total this person may approve; empty means the role's default
+    approval_limit: Mapped[Decimal | None] = mapped_column(Money)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -323,6 +333,35 @@ class PaymentBatch(Base):
     totals: Mapped[dict] = mapped_column(JSONB)  # currency -> amount
     filename: Mapped[str] = mapped_column(String(120))
     content: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class InvoiceNote(Base):
+    """A reviewer's note on an invoice. @username in the text mentions a colleague."""
+    __tablename__ = "invoice_notes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    invoice_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("invoices.id", ondelete="CASCADE"), index=True)
+    author: Mapped[str] = mapped_column(String(100))
+    author_id: Mapped[int | None] = mapped_column(Integer)
+    body: Mapped[str] = mapped_column(Text)
+    mentions: Mapped[list | None] = mapped_column(JSONB)  # usernames
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PaymentRun(Base):
+    """Approved invoices grouped to be paid together on a planned date. A run
+    is planned (draft), then its bank file is made, then it is marked paid."""
+    __tablename__ = "payment_runs"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    name: Mapped[str] = mapped_column(String(120))
+    planned_date: Mapped[date] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(20), default="draft")  # draft | file_made | paid
+    created_by: Mapped[str] = mapped_column(String(100))
+    batch_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    paid_by: Mapped[str | None] = mapped_column(String(100))
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

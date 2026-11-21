@@ -50,6 +50,20 @@ class Settings(BaseSettings):
     payer_name: str = "Demo Trading Ltd"
     payer_iban: str = "GB33BUKB20201555555555"
     payer_bic: str = "BUKBGB22"
+    # Tally export: the company and ledger names the vouchers post to, and the books' currency
+    tally_company: str = "Demo Trading Ltd"
+    tally_currency: str = "BDT"
+    tally_purchase_ledger: str = "Purchase Accounts"
+    tally_vat_ledger: str = "Input VAT"
+    tally_bank_ledger: str = "Bank Account"
+
+    # inbox import: files dropped into this folder (a subfolder per sender) are read as uploads; empty turns it off
+    inbox_dir: str = ""
+    # and from a mailbox, only when all three are set
+    imap_host: str = ""
+    imap_user: str = ""
+    imap_password: str = ""
+    imap_folder: str = "INBOX"
 
     # Celery runs tasks inline when true (tests and the eval runner).
     celery_eager: bool = False
