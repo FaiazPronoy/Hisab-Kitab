@@ -55,12 +55,12 @@ export default function SupplierFile({ params }: { params: Promise<{ key: string
         <div className="space-y-6">
           <Sheet title={t("Usual amounts", "সাধারণ পরিমাণ")} meta={t("approved invoices only", "শুধু অনুমোদিত ইনভয়েস")}>
             {!s.usual_amounts.length ? <Empty>{t("No approved invoice yet, so there is nothing to compare with.", "এখনো কোনো অনুমোদিত ইনভয়েস নেই, তাই তুলনার কিছু নেই।")}</Empty> : (
-              <table className="tbl text-sm">
+              <div className="overflow-x-auto"><table className="tbl text-sm">
                 <thead><tr><th>{t("Currency", "মুদ্রা")}</th><th className="r">{t("Middle", "মাঝামাঝি")}</th><th className="r">{t("Lowest", "সর্বনিম্ন")}</th><th className="r">{t("Highest", "সর্বোচ্চ")}</th></tr></thead>
                 <tbody>{s.usual_amounts.map((u: any) => (
                   <tr key={u.currency}><td className="num">{u.currency} <span className="font-sans text-xs text-muted">({u.invoices})</span></td><td className="r"><Money v={u.median} /></td><td className="r"><Money v={u.lowest} /></td><td className="r"><Money v={u.highest} /></td></tr>
                 ))}</tbody>
-              </table>
+              </table></div>
             )}
           </Sheet>
           <Sheet title={t("How its invoices are laid out", "এর ইনভয়েস কীভাবে সাজানো")}>

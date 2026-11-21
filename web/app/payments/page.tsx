@@ -144,7 +144,7 @@ function Runs() {
           {open.map((r) => <RunSheet key={r.id} run={r} approver={approver} />)}
           {done.length > 0 && (
             <Sheet title={t("Paid runs", "পরিশোধিত রান")}>
-              <table className="tbl text-sm">
+              <div className="overflow-x-auto"><table className="tbl min-w-[32rem] text-sm">
                 <thead><tr><th>{t("Run", "রান")}</th><th>{t("Paid on", "পরিশোধের তারিখ")}</th><th className="r">{t("Invoices", "ইনভয়েস")}</th><th className="r">{t("Amount", "টাকা")}</th><th><span className="sr-only">{t("File", "ফাইল")}</span></th></tr></thead>
                 <tbody>{done.map((r) => (
                   <tr key={r.id}>
@@ -155,7 +155,7 @@ function Runs() {
                     <td className="r">{r.batch_id && <button type="button" className="text-[13px] text-cobalt underline-offset-4 hover:underline" onClick={() => download(r.batch_id!)}>{t("Bank file", "ব্যাংক ফাইল")}</button>}</td>
                   </tr>
                 ))}</tbody>
-              </table>
+              </table></div>
             </Sheet>
           )}
         </>
