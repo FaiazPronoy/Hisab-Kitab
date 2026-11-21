@@ -1,0 +1,212 @@
+"""What is due, and payment runs.
+
+/payables groups every unpaid invoice by when it is due. A payment run gathers
+approved invoices for one planned date; an approver makes its bank file with
+the same pain.001 or CSV code as /payments/batches, then marks it paid once the
+bank has sent the money."""
+import uuid
+from collections import defaultdict
+from datetime import date, timedelta
+from decimal import Decimal
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.api.deps import Actor, get_actor
+from app.api.routers.payments import build_batch
+from app.api.serialize import inv_summary
+from app.db.models import Correction, Document, Invoice, PaymentRun
+from app.db.session import get_db
+
+router = APIRouter(tags=["payment runs"])
+UNPAID = ("approved", "auto_validated", "needs_review")
+GROUPS = ("overdue", "this_week", "later", "no_due_date")
+
+
+def _invoice_rows(db):
+    return (select(Invoice).join(Document)
+            .where((Document.role.is_(None) | (Document.role == "invoices")), Invoice.paid_at.is_(None)))
+
+
+def _totals(invs) -> dict[str, str]:
+    sums: dict[str, Decimal] = defaultdict(Decimal)
+    for i in invs:
+        if i.total is not None and i.currency:
+            sums[i.currency] += abs(i.total)
+    return {c: f"{v:.2f}" for c, v in sorted(sums.items())}
+
+
+def group_for(due: date | None, today: date) -> str:
+    if due is None:
+        return "no_due_date"
+    if due < today:
+        return "overdue"
+    if due <= today + timedelta(days=7):
+        return "this_week"
+    return "later"
+
+
+@router.get("/payables")
+def payables(today: date | None = None, db: Session = Depends(get_db)):
+    """Unpaid invoices that are approved, passed their checks or wait for review,
+    grouped as overdue, due within seven days, later, or with no due date."""
+    today = today or date.today()
+    invs = db.scalars(_invoice_rows(db).where(Invoice.status.in_(UNPAID))
+                      .order_by(Invoice.due_date.asc().nullslast(), Invoice.created_at)).all()
+    runs = {r.id: r for r in db.scalars(select(PaymentRun).where(PaymentRun.status != "paid"))}
+    out = {g: {"invoices": [], "totals": {}} for g in GROUPS}
+    by_group = defaultdict(list)
+    for i in invs:
+        g = group_for(i.due_date, today)
+        by_group[g].append(i)
+        run = runs.get(i.payment_run_id)
+        out[g]["invoices"].append({**inv_summary(i), "due_date": str(i.due_date) if i.due_date else None,
+                                   "days": (i.due_date - today).days if i.due_date else None,
+                                   "run": {"id": str(run.id), "name": run.name} if run else None})
+    for g in GROUPS:
+        out[g]["totals"] = _totals(by_group[g])
+    return {"today": str(today), **out}
+
+
+class RunIn(BaseModel):
+    planned_date: date
+    invoice_ids: list[uuid.UUID]
+    name: str | None = None
+
+
+class RunPatch(BaseModel):
+    planned_date: date | None = None
+    name: str | None = None
+    add: list[uuid.UUID] = []
+    remove: list[uuid.UUID] = []
+
+
+class FileIn(BaseModel):
+    format: str = "pain001"
+
+
+def _run(db, run_id) -> PaymentRun:
+    r = db.get(PaymentRun, run_id)
+    if not r:
+        raise HTTPException(404, "Payment run not found.")
+    return r
+
+
+def _run_out(db, r: PaymentRun, detail: bool = False) -> dict:
+    invs = db.scalars(select(Invoice).where(Invoice.payment_run_id == r.id).order_by(Invoice.due_date.asc().nullslast())).all()
+    out = {"id": str(r.id), "name": r.name, "planned_date": str(r.planned_date), "status": r.status,
+           "created_by": r.created_by, "created_at": r.created_at.isoformat() if r.created_at else None,
+           "batch_id": str(r.batch_id) if r.batch_id else None, "paid_by": r.paid_by,
+           "paid_at": r.paid_at.isoformat() if r.paid_at else None, "invoice_count": len(invs), "totals": _totals(invs)}
+    if detail:
+        out["invoices"] = [{**inv_summary(i), "due_date": str(i.due_date) if i.due_date else None,
+                            "bank_account": i.bank_account} for i in invs]
+    return out
+
+
+def _attach(db, r: PaymentRun, ids: list[uuid.UUID], actor: Actor):
+    ids = list(dict.fromkeys(ids))
+    invs = db.scalars(select(Invoice).where(Invoice.id.in_(ids)).order_by(Invoice.id).with_for_update()).all()
+    if len(invs) != len(ids):
+        raise HTTPException(404, "Some invoices were not found.")
+    bad = [i.invoice_number or str(i.id)[:8] for i in invs
+           if i.status != "approved" or i.paid_at or i.payment_batch_id or (i.payment_run_id and i.payment_run_id != r.id)]
+    if bad:
+        raise HTTPException(409, f"Only approved invoices that are not paid or planned elsewhere can join a run: {', '.join(bad)}.")
+    for i in invs:
+        i.payment_run_id = r.id
+        db.add(Correction(invoice_id=i.id, field="payment", new_value=r.name, reason="added to a payment run", corrected_by=actor.name))
+
+
+@router.get("/payment-runs")
+def list_runs(db: Session = Depends(get_db)):
+    rows = db.scalars(select(PaymentRun).order_by(PaymentRun.planned_date.desc(), PaymentRun.created_at.desc()).limit(100)).all()
+    return [_run_out(db, r) for r in rows]
+
+
+@router.post("/payment-runs", status_code=201)
+def create_run(body: RunIn, db: Session = Depends(get_db), actor: Actor = Depends(get_actor)):
+    if not body.invoice_ids:
+        raise HTTPException(422, "Choose at least one invoice.")
+    name = (body.name or "").strip()[:120] or f"Payment run {body.planned_date.isoformat()}"
+    r = PaymentRun(name=name, planned_date=body.planned_date, created_by=actor.name)
+    db.add(r)
+    db.flush()
+    _attach(db, r, body.invoice_ids, actor)
+    db.commit()
+    return _run_out(db, r, detail=True)
+
+
+@router.get("/payment-runs/{run_id}")
+def get_run(run_id: uuid.UUID, db: Session = Depends(get_db)):
+    return _run_out(db, _run(db, run_id), detail=True)
+
+
+@router.patch("/payment-runs/{run_id}")
+def change_run(run_id: uuid.UUID, body: RunPatch, db: Session = Depends(get_db), actor: Actor = Depends(get_actor)):
+    r = _run(db, run_id)
+    if r.status != "draft":
+        raise HTTPException(409, "The bank file for this run is made; it can no longer change.")
+    if body.planned_date:
+        r.planned_date = body.planned_date
+    if body.name and body.name.strip():
+        r.name = body.name.strip()[:120]
+    if body.add:
+        _attach(db, r, body.add, actor)
+    for i in db.scalars(select(Invoice).where(Invoice.id.in_(body.remove), Invoice.payment_run_id == r.id)):
+        i.payment_run_id = None
+        db.add(Correction(invoice_id=i.id, field="payment", old_value=r.name, reason="removed from a payment run", corrected_by=actor.name))
+    db.commit()
+    return _run_out(db, r, detail=True)
+
+
+@router.delete("/payment-runs/{run_id}", status_code=204)
+def drop_run(run_id: uuid.UUID, db: Session = Depends(get_db), actor: Actor = Depends(get_actor)):
+    r = _run(db, run_id)
+    if r.status != "draft":
+        raise HTTPException(409, "The bank file for this run is made; it cannot be dropped.")
+    for i in db.scalars(select(Invoice).where(Invoice.payment_run_id == r.id)):
+        i.payment_run_id = None
+    db.delete(r)
+    db.commit()
+
+
+@router.post("/payment-runs/{run_id}/file")
+def run_file(run_id: uuid.UUID, body: FileIn, db: Session = Depends(get_db), actor: Actor = Depends(get_actor)):
+    if actor.role != "approver":
+        raise HTTPException(403, "Only an approver can make the bank file.")
+    if body.format not in ("pain001", "csv"):
+        raise HTTPException(422, "format must be pain001 or csv.")
+    r = db.scalar(select(PaymentRun).where(PaymentRun.id == run_id).with_for_update())
+    if not r:
+        raise HTTPException(404, "Payment run not found.")
+    if r.status != "draft":
+        raise HTTPException(409, "This run already has its bank file.")
+    invs = db.scalars(select(Invoice).where(Invoice.payment_run_id == r.id).order_by(Invoice.id).with_for_update()).all()
+    if not invs:
+        raise HTTPException(422, "The run has no invoices.")
+    b = build_batch(db, invs, body.format, r.planned_date, actor)
+    r.batch_id, r.status = b.id, "file_made"
+    db.commit()
+    return {**_run_out(db, r), "file": {"id": str(b.id), "filename": b.filename}}
+
+
+@router.post("/payment-runs/{run_id}/paid")
+def mark_paid(run_id: uuid.UUID, db: Session = Depends(get_db), actor: Actor = Depends(get_actor)):
+    if actor.role != "approver":
+        raise HTTPException(403, "Only an approver can mark a run paid.")
+    r = db.scalar(select(PaymentRun).where(PaymentRun.id == run_id).with_for_update())
+    if not r:
+        raise HTTPException(404, "Payment run not found.")
+    if r.status != "file_made":
+        raise HTTPException(409, "Make the bank file before marking the run paid." if r.status == "draft" else "This run is already paid.")
+    now = func.now()
+    r.status, r.paid_by, r.paid_at = "paid", actor.name, now
+    for i in db.scalars(select(Invoice).where(Invoice.payment_run_id == r.id)):
+        i.paid_at = now
+        db.add(Correction(invoice_id=i.id, field="payment", new_value="paid", reason=r.name, corrected_by=actor.name))
+    db.commit()
+    db.refresh(r)
+    return _run_out(db, r)

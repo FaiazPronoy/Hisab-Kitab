@@ -2,160 +2,168 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
 import { useSession } from "@/components/Shell";
-import { Button, Empty, ErrorNote, Loading, PageTitle, Sheet, Spinner, inputCls } from "@/components/ui";
+import { Button, Empty, ErrorNote, Loading, Money, Note, PageTitle, Sheet, Status, linkCls } from "@/components/ui";
 import { api, raw } from "@/lib/api";
-import { useLang } from "@/lib/i18n";
+import { bnNum, useLang } from "@/lib/i18n";
 
-type Ready = { id: string; supplier_name: string | null; invoice_number: string | null; total: string | null; currency: string | null;
-  due_date: string | null; account: string; iban: boolean; approved_by: string | null };
+type Run = { id: string; name: string; planned_date: string; status: "draft" | "file_made" | "paid"; created_by: string;
+  batch_id: string | null; paid_by: string | null; paid_at: string | null; invoice_count: number; totals: Record<string, string>;
+  invoices?: { id: string; supplier_name: string | null; invoice_number: string | null; total: string | null; currency: string | null; due_date: string | null; bank_account: string | null }[] };
 
-const today = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
-
-async function download(id: string, filename: string) {
-  const r = await raw(`/payments/batches/${id}/file`);
+async function download(batchId: string) {
+  const r = await raw(`/payments/batches/${batchId}/file`);
+  const name = /filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") || "")?.[1] || "payments";
   const url = URL.createObjectURL(await r.blob());
   const a = document.createElement("a");
   a.href = url;
-  a.download = filename;
+  a.download = name;
   a.click();
   URL.revokeObjectURL(url);
 }
 
-export default function Payments() {
+// the three stages of a run, as the steps a person really takes
+function Steps({ status }: { status: Run["status"] }) {
   const { t } = useLang();
-  const session = useSession();
+  const at = { draft: 0, file_made: 1, paid: 2 }[status];
+  const steps = [t("Planned", "পরিকল্পিত"), t("Bank file made", "ব্যাংক ফাইল তৈরি"), t("Paid", "পরিশোধিত")];
+  return (
+    <ol className="flex flex-wrap gap-x-6 gap-y-1 text-[13px]">
+      {steps.map((s, k) => (
+        <li key={s} className={clsx("border-t-2 pt-1", k <= at ? "border-ink font-semibold text-ink" : "border-rule text-muted")}>{s}</li>
+      ))}
+    </ol>
+  );
+}
+
+function RunSheet({ run, approver }: { run: Run; approver: boolean }) {
+  const { t, lang } = useLang();
   const qc = useQueryClient();
-  const ready = useQuery({ queryKey: ["pay-ready"], queryFn: () => api<Ready[]>("/payments/ready") });
-  const batches = useQuery({ queryKey: ["pay-batches"], queryFn: () => api<any[]>("/payments/batches") });
-  const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [format, setFormat] = useState("pain001");
-  const [when, setWhen] = useState(today());
-  const [busy, setBusy] = useState(false);
+  const detail = useQuery({ queryKey: ["run", run.id], queryFn: () => api<Run>(`/payment-runs/${run.id}`) });
+  const [busy, setBusy] = useState<string | null>(null);
+  const [fmt, setFmt] = useState("pain001");
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
-
-  const rows = ready.data || [];
-  const chosen = rows.filter((r) => picked.has(r.id));
-  const sums = useMemo(() => {
-    const out: Record<string, number> = {};
-    for (const r of chosen) if (r.currency && r.total) out[r.currency] = (out[r.currency] || 0) + Math.abs(Number(r.total));
-    return out;
-  }, [chosen]);
-  const approver = session?.role === "approver";
-  const blocked = format === "pain001" ? chosen.filter((r) => !r.iban) : chosen.filter((r) => !r.account);
-
-  const toggle = (id: string) => setPicked((p) => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; });
-  const all = rows.length > 0 && chosen.length === rows.length;
-
-  const create = async () => {
-    setBusy(true);
+  const r = detail.data || run;
+  const act = async (name: string, path: string, init: RequestInit, then?: (x: any) => Promise<void> | void) => {
+    setBusy(name);
     setMsg(null);
     try {
-      const b = await api<any>("/payments/batches", { method: "POST", body: JSON.stringify({ invoice_ids: chosen.map((r) => r.id), format, execution_date: when }) });
-      setPicked(new Set());
-      setMsg({ text: t(`${b.filename} is ready with ${b.invoice_count} ${b.invoice_count === 1 ? "payment" : "payments"}.`, `${b.filename} তৈরি, ${b.invoice_count}টি পেমেন্ট আছে।`) });
-      try {
-        await download(b.id, b.filename);
-      } catch {
-        setMsg({ text: t(`${b.filename} was made but did not download. Get it from the list below.`, `${b.filename} তৈরি হয়েছে কিন্তু ডাউনলোড হয়নি। নিচের তালিকা থেকে নিন।`), bad: true });
-      }
+      const x = await api<any>(path, init);
+      await then?.(x);
+      qc.invalidateQueries({ queryKey: ["runs"] });
+      qc.invalidateQueries({ queryKey: ["run", run.id] });
+      qc.invalidateQueries({ queryKey: ["payables"] });
+      qc.invalidateQueries({ queryKey: ["metrics"] });
     } catch (e: any) {
       setMsg({ text: e.message, bad: true });
     } finally {
-      setBusy(false);
-      qc.invalidateQueries({ queryKey: ["pay-ready"] });
-      qc.invalidateQueries({ queryKey: ["pay-batches"] });
-      qc.invalidateQueries({ queryKey: ["metrics"] });
+      setBusy(null);
     }
   };
+  return (
+    <Sheet id={run.id} className="mb-6">
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-rule px-5 py-4">
+        <div>
+          <h2 className="text-lg font-semibold">{r.name}</h2>
+          <p className="mt-0.5 text-sm text-ink2">
+            {t(`Pay on ${r.planned_date}, ${r.invoice_count} ${r.invoice_count === 1 ? "invoice" : "invoices"}, planned by ${r.created_by}`,
+              `${r.planned_date} তারিখে পরিশোধ, ${bnNum(r.invoice_count, lang)}টি ইনভয়েস, পরিকল্পনা করেছেন ${r.created_by}`)}
+            {r.paid_by ? t(`, paid by ${r.paid_by}`, `, পরিশোধ করেছেন ${r.paid_by}`) : ""}
+          </p>
+        </div>
+        <div className="text-right">{Object.entries(r.totals).map(([c, v]) => <div key={c}><Money v={v} ccy={c} className="text-lg" /></div>)}</div>
+        <div className="basis-full"><Steps status={r.status} /></div>
+      </div>
+      {r.invoices && (
+        <div className="overflow-x-auto">
+          <table className="tbl min-w-[36rem] text-sm">
+            <thead><tr><th>{t("Supplier", "সরবরাহকারী")}</th><th>{t("Due", "শেষ তারিখ")}</th><th>{t("Pay to", "যেখানে টাকা যাবে")}</th><th className="r">{t("Amount", "টাকা")}</th>
+              {r.status === "draft" && <th className="w-24"><span className="sr-only">{t("Remove", "সরান")}</span></th>}</tr></thead>
+            <tbody>
+              {r.invoices.map((i) => (
+                <tr key={i.id}>
+                  <td><Link href={`/invoices/${i.id}`} className="font-medium text-ink underline-offset-4 hover:text-cobalt hover:underline">{i.supplier_name}</Link> <span className="num text-xs text-muted">{i.invoice_number}</span></td>
+                  <td className="num text-[13px]">{i.due_date || "-"}</td>
+                  <td className="num text-[13px] text-ink2">{i.bank_account ? `...${i.bank_account.slice(-4)}` : <span className="font-sans text-failed">{t("no account printed", "অ্যাকাউন্ট ছাপা নেই")}</span>}</td>
+                  <td className="r"><Money v={i.total} ccy={i.currency} /></td>
+                  {r.status === "draft" && <td className="r"><button type="button" disabled={!!busy} className="text-[13px] text-cobalt underline-offset-4 hover:underline disabled:opacity-50"
+                    onClick={() => act("remove", `/payment-runs/${r.id}`, { method: "PATCH", body: JSON.stringify({ remove: [i.id] }) })}>{t("Take out", "বাদ দিন")}</button></td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-3 border-t border-rule px-5 py-3">
+        {r.status === "draft" && (approver ? (
+          <>
+            <label className="flex items-center gap-2 text-sm text-ink2">{t("Bank file", "ব্যাংক ফাইল")}
+              <select value={fmt} onChange={(e) => setFmt(e.target.value)} className="h-9 rounded-[2px] border border-control bg-sheet px-2 text-sm text-ink max-sm:h-11">
+                <option value="pain001">{t("ISO 20022 pain.001 (XML)", "ISO 20022 pain.001 (XML)")}</option>
+                <option value="csv">{t("CSV for any bank", "যেকোনো ব্যাংকের জন্য CSV")}</option>
+              </select>
+            </label>
+            <Button pending={busy === "file"} disabled={!!busy} onClick={() => act("file", `/payment-runs/${r.id}/file`, { method: "POST", body: JSON.stringify({ format: fmt }) },
+              (x) => x.file?.id && download(x.file.id).catch(() => setMsg({ text: t("The file was made but did not download. Use Download below.", "ফাইল তৈরি হয়েছে কিন্তু ডাউনলোড হয়নি। নিচের ডাউনলোড চাপুন।"), bad: true })))}>
+              {t("Make the bank file", "ব্যাংক ফাইল তৈরি করুন")}
+            </Button>
+            <Button variant="secondary" pending={busy === "drop"} disabled={!!busy} onClick={() => act("drop", `/payment-runs/${r.id}`, { method: "DELETE" })}>{t("Drop this run", "এই রান বাদ দিন")}</Button>
+          </>
+        ) : <p className="text-sm text-ink2">{t("An approver makes the bank file for this run.", "এই রানের ব্যাংক ফাইল একজন অনুমোদনকারী তৈরি করবেন।")}</p>)}
+        {r.status !== "draft" && r.batch_id && <Button variant="secondary" onClick={() => download(r.batch_id!)}>{t("Download the bank file", "ব্যাংক ফাইল ডাউনলোড")}</Button>}
+        {r.status === "file_made" && approver && (
+          <Button pending={busy === "paid"} disabled={!!busy} onClick={() => act("paid", `/payment-runs/${r.id}/paid`, { method: "POST" })}>{t("The bank has paid it", "ব্যাংক পরিশোধ করেছে")}</Button>
+        )}
+        {r.status === "paid" && <Status value="paid" />}
+        {msg && <p className={clsx("w-full text-sm", msg.bad ? "text-failed" : "text-ink2")} role="status">{msg.text}</p>}
+      </div>
+    </Sheet>
+  );
+}
 
+function Runs() {
+  const { t } = useLang();
+  const session = useSession();
+  const focus = useSearchParams().get("run");
+  const router = useRouter();
+  const q = useQuery({ queryKey: ["runs"], queryFn: () => api<Run[]>("/payment-runs") });
+  const runs = q.data || [];
+  const open = runs.filter((r) => r.status !== "paid");
+  const done = runs.filter((r) => r.status === "paid");
+  const approver = session?.role === "approver";
   return (
     <>
-      <PageTitle title={t("Payments", "পেমেন্ট")} sub={t("Approved and not paid yet, earliest due date first", "অনুমোদিত কিন্তু এখনো পরিশোধ হয়নি এমন ইনভয়েস। যার তারিখ আগে, সেটা আগে।")} />
-      {msg && <p className={`mb-4 rounded-[4px] border px-4 py-3 text-sm ${msg.bad ? "border-failed bg-failed-wash text-failed" : "border-rule bg-passed-wash text-passed"}`} role="status">{msg.text}</p>}
-      {ready.isLoading ? <Loading rows={5} /> : ready.isError ? <ErrorNote retry={() => ready.refetch()}>{t("Could not load the invoices.", "ইনভয়েস লোড হয়নি।")}</ErrorNote>
-        : rows.length === 0 ? <Empty action={<Link href="/review" className="text-sm font-medium text-cobalt hover:underline">{t("Open the review list", "রিভিউ তালিকা খুলুন")}</Link>}>{t("No approved invoice is waiting to be paid.", "পরিশোধের অপেক্ষায় কোনো অনুমোদিত ইনভয়েস নেই।")}</Empty> : (
-        <Sheet>
-          <div className="flex flex-wrap items-center gap-3 border-b border-rule px-4 py-3">
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={all} onChange={() => setPicked(all ? new Set() : new Set(rows.map((r) => r.id)))} className="h-4 w-4 accent-[var(--c-brand)]" />
-              {chosen.length ? <span><span className="num">{chosen.length}</span> {t("selected", "টি বাছা")}</span> : <span className="text-muted">{t("Select all", "সব বাছুন")}</span>}
-            </label>
-            {Object.entries(sums).map(([c, v]) => <span key={c} className="num text-sm">{v.toFixed(2)} <span className="text-xs text-muted">{c}</span></span>)}
-            <div className="ml-auto flex flex-wrap items-center gap-2">
-              <select value={format} onChange={(e) => setFormat(e.target.value)} aria-label={t("File type", "ফাইলের ধরন")} className={inputCls}>
-                <option value="pain001">{t("Bank file, ISO 20022 (XML)", "ব্যাংক ফাইল, ISO 20022 (XML)")}</option>
-                <option value="csv">{t("CSV for bank upload", "ব্যাংকে আপলোডের CSV")}</option>
-              </select>
-              <input type="date" value={when} min={today()} onChange={(e) => setWhen(e.target.value)} aria-label={t("Payment date", "পেমেন্টের তারিখ")} className={inputCls} />
-              <Button onClick={create} disabled={!approver || busy || !chosen.length || blocked.length > 0}
-                title={!approver ? t("Only an approver can make a payment file", "শুধু অনুমোদনকারী পেমেন্ট ফাইল বানাতে পারেন") : undefined}>
-                {busy && <Spinner />} {t("Make payment file", "পেমেন্ট ফাইল বানান")}
-              </Button>
-            </div>
-          </div>
-          {(!approver || blocked.length > 0) && (
-            <div className="border-b border-rule px-4 py-2.5 text-sm">
-              {!approver && <p className="text-muted">{t("You are signed in as a clerk. Only an approver can make payment files.", "আপনি ক্লার্ক হিসেবে আছেন। শুধু অনুমোদনকারী পেমেন্ট ফাইল বানাতে পারেন।")}</p>}
-              {blocked.length > 0 && <p className="text-review">{format === "pain001"
-                ? t(`${blocked.length} selected without an IBAN. Use CSV, or fix the account on the invoice.`, `${blocked.length}টিতে IBAN নেই। CSV ব্যবহার করুন, অথবা ইনভয়েসে অ্যাকাউন্ট ঠিক করুন।`)
-                : t(`${blocked.length} selected without a bank account.`, `${blocked.length}টিতে ব্যাংক অ্যাকাউন্ট নেই।`)}</p>}
-            </div>
-          )}
-          <ul className="md:hidden">
-            {rows.map((r) => (
-              <li key={r.id} className={clsx("flex items-start gap-3 border-b border-rule px-4 py-3 last:border-0", picked.has(r.id) && "bg-cobalt-wash")}>
-                <input type="checkbox" checked={picked.has(r.id)} onChange={() => toggle(r.id)} aria-label={t(`Pay ${r.supplier_name} ${r.invoice_number}`, `${r.supplier_name} ${r.invoice_number} পরিশোধ`)} className="mt-1 h-5 w-5 accent-[var(--c-brand)]" />
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-baseline gap-3">
-                    <Link href={`/invoices/${r.id}`} className="min-w-0 flex-1 truncate font-medium">{r.supplier_name || t("Unknown supplier", "অজানা সরবরাহকারী")}</Link>
-                    <span className="num shrink-0">{r.total ?? "-"} <span className="text-xs text-muted">{r.currency}</span></span>
-                  </span>
-                  <span className="mt-0.5 block text-[13px] text-muted"><span className="num">{r.invoice_number || "-"}</span> · {t("due", "শেষ তারিখ")} <span className="num">{r.due_date || "-"}</span> · <span className="num">{r.account || t("no account", "অ্যাকাউন্ট নেই")}</span></span>
-                </span>
-              </li>
-            ))}
-          </ul>
-          <div className="hidden overflow-x-auto md:block">
-            <table className="tbl text-sm">
-              <thead><tr><th className="w-10"><span className="sr-only">{t("Select", "বাছুন")}</span></th><th>{t("Supplier", "সরবরাহকারী")}</th><th>{t("Invoice", "ইনভয়েস")}</th><th>{t("Due", "শেষ তারিখ")}</th><th>{t("Account", "অ্যাকাউন্ট")}</th><th>{t("Approved by", "অনুমোদন করেছেন")}</th><th className="r">{t("Amount", "পরিমাণ")}</th></tr></thead>
-              <tbody>
-                {rows.map((r) => (
-                  <tr key={r.id} className={clsx(picked.has(r.id) && "[&>td]:bg-cobalt-wash")}>
-                    <td><input type="checkbox" checked={picked.has(r.id)} onChange={() => toggle(r.id)} aria-label={t(`Pay ${r.supplier_name} ${r.invoice_number}`, `${r.supplier_name} ${r.invoice_number} পরিশোধ`)} className="h-4 w-4 accent-[var(--c-brand)]" /></td>
-                    <td><Link href={`/invoices/${r.id}`} className="font-medium hover:text-cobalt hover:underline">{r.supplier_name || t("Unknown supplier", "অজানা সরবরাহকারী")}</Link></td>
-                    <td className="num text-[13px]">{r.invoice_number || "-"}</td>
-                    <td className="num whitespace-nowrap text-[13px]">{r.due_date || "-"}</td>
-                    <td className="num text-[13px]">{r.account || <span className="font-sans text-review">{t("none", "নেই")}</span>}{r.account && !r.iban && <span className="ml-1 font-sans text-xs text-muted">{t("not IBAN", "IBAN নয়")}</span>}</td>
-                    <td className="text-muted">{r.approved_by || "-"}</td>
-                    <td className="r num whitespace-nowrap">{r.total ?? "-"} <span className="text-xs text-muted">{r.currency}</span></td>
+      <PageTitle title={t("Payment runs", "পেমেন্ট রান")} sub={t("Approved invoices grouped for one payment date, from plan to bank file to paid", "একটি পরিশোধের তারিখে একসাথে রাখা অনুমোদিত ইনভয়েস, পরিকল্পনা থেকে ব্যাংক ফাইল হয়ে পরিশোধ")}
+        right={<Link href="/due" className="inline-flex h-9 items-center rounded-[2px] bg-ink px-3.5 text-sm font-medium text-on-ink no-underline hover:bg-ink2 max-sm:h-11">{t("Plan a run from what is due", "বাকির তালিকা থেকে রান পরিকল্পনা")}</Link>} />
+      {focus && !runs.some((r) => r.id === focus) && q.isSuccess && <div className="mb-4"><Note>{t("That run was dropped.", "ওই রানটি বাদ দেওয়া হয়েছে।")} <button type="button" className={linkCls} onClick={() => router.replace("/payments")}>{t("Show all runs", "সব রান দেখুন")}</button></Note></div>}
+      {q.isLoading ? <Loading rows={4} /> : q.isError ? <ErrorNote retry={() => q.refetch()}>{t("The payment runs did not load.", "পেমেন্ট রান লোড হয়নি।")}</ErrorNote>
+        : runs.length === 0 ? <Sheet><Empty action={<Link href="/due" className={linkCls}>{t("Open what is due", "বাকির তালিকা খুলুন")}</Link>}>{t("No payment run yet. Choose approved invoices on What is due and give them a payment date.", "এখনো কোনো পেমেন্ট রান নেই। বাকির তালিকা থেকে অনুমোদিত ইনভয়েস বেছে পরিশোধের তারিখ দিন।")}</Empty></Sheet> : (
+        <>
+          {open.map((r) => <RunSheet key={r.id} run={r} approver={approver} />)}
+          {done.length > 0 && (
+            <Sheet title={t("Paid runs", "পরিশোধিত রান")}>
+              <table className="tbl text-sm">
+                <thead><tr><th>{t("Run", "রান")}</th><th>{t("Paid on", "পরিশোধের তারিখ")}</th><th className="r">{t("Invoices", "ইনভয়েস")}</th><th className="r">{t("Amount", "টাকা")}</th><th><span className="sr-only">{t("File", "ফাইল")}</span></th></tr></thead>
+                <tbody>{done.map((r) => (
+                  <tr key={r.id}>
+                    <td className="font-medium">{r.name}</td>
+                    <td className="num text-[13px]">{r.paid_at?.slice(0, 10)}</td>
+                    <td className="r num">{r.invoice_count}</td>
+                    <td className="r">{Object.entries(r.totals).map(([c, v]) => <div key={c}><Money v={v} ccy={c} /></div>)}</td>
+                    <td className="r">{r.batch_id && <button type="button" className="text-[13px] text-cobalt underline-offset-4 hover:underline" onClick={() => download(r.batch_id!)}>{t("Bank file", "ব্যাংক ফাইল")}</button>}</td>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Sheet>
+                ))}</tbody>
+              </table>
+            </Sheet>
+          )}
+        </>
       )}
-
-      <Sheet title={t("Payment files", "পেমেন্ট ফাইল")} meta={batches.data?.length ? `${batches.data.length}` : undefined} className="mt-6">
-        {!batches.data?.length ? <p className="px-4 py-4 text-sm text-muted">{t("No payment files yet.", "এখনো কোনো পেমেন্ট ফাইল নেই।")}</p> : (
-          <ul>
-            {batches.data.map((b) => (
-              <li key={b.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-rule px-4 py-3 text-sm last:border-0">
-                <span className="num min-w-0 flex-1 truncate">{b.filename}</span>
-                <span className="text-muted">{t(`${b.invoice_count} ${b.invoice_count === 1 ? "payment" : "payments"}`, `${b.invoice_count}টি পেমেন্ট`)}</span>
-                <span className="num">{Object.entries(b.totals).map(([c, v]) => `${v} ${c}`).join(", ")}</span>
-                <span className="text-muted">{b.created_by}, {new Date(b.created_at).toLocaleString()}</span>
-                <Button variant="secondary" onClick={() => download(b.id, b.filename)} aria-label={t(`Download ${b.filename}`, `${b.filename} ডাউনলোড`)}>{t("Download", "ডাউনলোড")}</Button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Sheet>
     </>
   );
+}
+
+export default function Payments() {
+  return <Suspense><Runs /></Suspense>;
 }

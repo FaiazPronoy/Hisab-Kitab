@@ -41,6 +41,32 @@ def _out(b: PaymentBatch) -> dict:
             "filename": b.filename, "created_by": b.created_by, "created_at": b.created_at.isoformat()}
 
 
+def build_batch(db, invs: list[Invoice], fmt: str, when: date, actor: Actor) -> PaymentBatch:
+    """Checks the invoices, writes the bank file and links each invoice to it.
+    The caller holds the row locks and commits."""
+    bad = [i.invoice_number or str(i.id)[:8] for i in invs if i.status != "approved" or i.payment_batch_id]
+    if bad:
+        raise HTTPException(409, f"Not approved or already paid: {', '.join(bad)}.")
+    issues = pay.problems(invs, fmt)
+    if issues:
+        raise HTTPException(422, "; ".join(issues))
+    batch_id = uuid.uuid4()
+    content = pay.pain001(invs, batch_id, when) if fmt == "pain001" else pay.to_csv(invs)
+    sums = defaultdict(Decimal)
+    for i in invs:
+        sums[i.currency] += abs(i.total).quantize(Decimal("0.01"))
+    totals = {c: f"{v:.2f}" for c, v in sums.items()}
+    ext = "xml" if fmt == "pain001" else "csv"
+    b = PaymentBatch(id=batch_id, created_by=actor.name, format=fmt, invoice_count=len(invs),
+                     totals=totals, filename=f"payments-{when.isoformat()}-{batch_id.hex[:6]}.{ext}", content=content)
+    db.add(b)
+    for i in invs:
+        i.payment_batch_id = batch_id
+        db.add(Correction(invoice_id=i.id, field="payment", new_value=b.filename, reason="payment file",
+                          corrected_by=actor.name))
+    return b
+
+
 @router.post("/payments/batches", status_code=201)
 def create_batch(body: BatchIn, db: Session = Depends(get_db), actor: Actor = Depends(get_actor)):
     if actor.role != "approver":
@@ -54,27 +80,7 @@ def create_batch(body: BatchIn, db: Session = Depends(get_db), actor: Actor = De
     invs = db.scalars(select(Invoice).where(Invoice.id.in_(ids)).order_by(Invoice.id).with_for_update()).all()
     if len(invs) != len(ids):
         raise HTTPException(404, "Some invoices were not found.")
-    bad = [i.invoice_number or str(i.id)[:8] for i in invs if i.status != "approved" or i.payment_batch_id]
-    if bad:
-        raise HTTPException(409, f"Not approved or already paid: {', '.join(bad)}.")
-    issues = pay.problems(invs, body.format)
-    if issues:
-        raise HTTPException(422, "; ".join(issues))
-    batch_id = uuid.uuid4()
-    when = body.execution_date or date.today()
-    content = pay.pain001(invs, batch_id, when) if body.format == "pain001" else pay.to_csv(invs)
-    sums = defaultdict(Decimal)
-    for i in invs:
-        sums[i.currency] += abs(i.total).quantize(Decimal("0.01"))
-    totals = {c: f"{v:.2f}" for c, v in sums.items()}
-    ext = "xml" if body.format == "pain001" else "csv"
-    b = PaymentBatch(id=batch_id, created_by=actor.name, format=body.format, invoice_count=len(invs),
-                     totals=totals, filename=f"payments-{when.isoformat()}-{batch_id.hex[:6]}.{ext}", content=content)
-    db.add(b)
-    for i in invs:
-        i.payment_batch_id = batch_id
-        db.add(Correction(invoice_id=i.id, field="payment", new_value=b.filename, reason="payment file",
-                          corrected_by=actor.name))
+    b = build_batch(db, invs, body.format, body.execution_date or date.today(), actor)
     db.commit()
     return _out(b)
 

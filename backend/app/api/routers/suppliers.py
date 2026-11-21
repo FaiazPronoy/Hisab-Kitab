@@ -57,7 +57,7 @@ def list_suppliers(q: str | None = None, db: Session = Depends(get_db)):
         out.append({
             "key": key, "name": name, "invoices": len(invs),
             "to_review": sum(i.status == "needs_review" for i in invs),
-            "unpaid": sum(i.status in ("approved", "auto_validated") and i.payment_batch_id is None for i in invs),
+            "unpaid": sum(i.status in ("approved", "auto_validated") and i.paid_at is None for i in invs),
             "totals": {c: _money(v) for c, v in sorted(totals.items())},
             "last_invoice_date": next((str(i.invoice_date) for i in invs if i.invoice_date), None),
             "bank_accounts": len({i.bank_account for i in invs if i.bank_account}),
@@ -115,5 +115,5 @@ def get_supplier(key: str, db: Session = Depends(get_db)):
         "aliases": [a.alias_norm for a in aliases],
         "invoices": [{**inv_summary(i), "due_date": str(i.due_date) if i.due_date else None,
                       "bank_account": i.bank_account, "approved_by": i.approved_by,
-                      "paid": i.payment_batch_id is not None} for i in invs],
+                      "paid": i.paid_at is not None} for i in invs],
     }
