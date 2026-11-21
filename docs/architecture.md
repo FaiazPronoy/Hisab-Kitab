@@ -5,6 +5,7 @@
 ```mermaid
 flowchart LR
   UI[Next.js web app] -->|REST, SSE| API[FastAPI]
+  IN[Inbox folder or mailbox] -->|every minute| W
   API --> PG[(PostgreSQL 16<br/>pgvector, pg_trgm, tsvector)]
   API --> FS[(File storage<br/>UUID keys)]
   API -->|enqueue| R[(Redis)]
@@ -16,7 +17,7 @@ flowchart LR
   R -.events.-> API
 ```
 
-`api` and `worker` are the same image with different commands. Workers are stateless; `docker compose up --scale worker=4` adds capacity.
+`api` and `worker` are the same image with different commands, published to GitHub Container Registry by CI. Workers are stateless; `docker compose up --scale worker=4` adds capacity. In the default light setup one worker reads every queue and also runs the scheduler (the stuck-job sweep and the inbox read); `--profile full` adds a worker for large scans only.
 
 ## Pipeline
 
@@ -80,8 +81,13 @@ flowchart LR
   G -- no --> E[Field stays empty, goes to review]
   A[Approved invoice] --> H[Supplier history: bank account, usual amount, currency]
   H --> R[Checks on the next invoice]
-  A --> P[Payment file, pain.001 or CSV]
+  A --> D[What is due: overdue, this week, later]
+  D --> RN[Payment run with a planned date]
+  RN --> P[Bank file, pain.001 or CSV]
   P --> X[Invoice locked]
+  X --> PD[Run marked paid]
+  A --> T[Accounting export: CSV or Tally vouchers]
+  PD --> T
 ```
 
-A clerk approves under `APPROVAL_LIMIT`; an approver is needed above it, and not the same person who changed the amounts. Ledger spreadsheets skip this path entirely: their rows only feed reconciliation.
+A clerk approves under `APPROVAL_LIMIT`, or under their own limit if an admin set one; an approver is needed above it, and not the same person who changed the amounts. Bulk approval runs the same rules invoice by invoice and skips any invoice with an error. Ledger spreadsheets skip this path entirely: their rows only feed reconciliation.

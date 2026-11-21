@@ -4,7 +4,7 @@ Base path `/api/v1`. Every route needs the `X-API-Key` header (the browser query
 
 Ids in paths and bodies are UUIDs; anything else gets a 422.
 
-Corrections, approvals, role changes and payment files also need a signed-in reviewer (`Authorization: Bearer <token>` from `/auth/login`) unless `REQUIRE_LOGIN=false`. A clerk gets a 403 when approving an invoice at or above `APPROVAL_LIMIT`.
+Corrections, approvals, role changes and payment files also need a signed-in reviewer (`Authorization: Bearer <token>` from `/auth/login`) unless `REQUIRE_LOGIN=false`. A clerk gets a 403 when approving an invoice at or above `APPROVAL_LIMIT`. A person with their own approval limit (set on the People page) gets a 403 at or above it. A disabled account gets a 401.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
@@ -34,6 +34,22 @@ Corrections, approvals, role changes and payment files also need a signed-in rev
 | GET | `/payments/ready` | approved invoices not yet in a payment file, earliest due first |
 | POST | `/payments/batches` | `{invoice_ids, format: pain001 or csv, execution_date}`, approver only. 409 if an invoice is not approved or already paid, 422 if bank details are missing |
 | GET | `/payments/batches`, `/payments/batches/{id}/file` | payment files and their download |
+| GET | `/system` | which extractor reads invoices (offline rules or Gemini), the measured receipt scores, the demo state and whether an inbox folder or mailbox is set up |
+| POST | `/demo/load` | loads the demo batch in the background (202); 409 while a load is running |
+| GET | `/suppliers` | supplier directory: invoices, invoices waiting, unpaid, totals per currency, bank accounts, changed bank details first. `q` filters by name |
+| GET | `/suppliers/{key}` | one supplier: bank accounts with first and last seen, approved or changed; usual amounts per currency from approved invoices; learned labels and aliases; invoices |
+| GET | `/payables` | unpaid invoices grouped as `overdue`, `this_week` (due within 7 days), `later` and `no_due_date`, each with totals per currency. `today` overrides the date |
+| GET, POST | `/payment-runs` | list runs; plan one from approved invoices: `{planned_date, invoice_ids, name}` (409 if an invoice is not approved, already paid or in another open run) |
+| GET, PATCH, DELETE | `/payment-runs/{id}` | one run with its invoices; change a planned run `{planned_date, name, add, remove}`; drop a planned run |
+| POST | `/payment-runs/{id}/file` | approver only. `{format: pain001 or csv}` makes the bank file dated the planned day, with the same checks as `/payments/batches` |
+| POST | `/payment-runs/{id}/paid` | approver only, after the file is made. Marks every invoice in the run paid and writes it to each audit log |
+| GET | `/exports/accounting` | `format=csv` or `tally`, `status=approved, paid or all`, `date_from`, `date_to`. See [accounting-export.md](accounting-export.md) |
+| GET, POST | `/invoices/{id}/notes` | the note thread on an invoice; `{body}` adds a note, `@username` mentions a colleague. Each note is also an audit row |
+| GET | `/notes/mentions` | notes that mention the signed-in reviewer |
+| POST | `/invoices/approve-bulk` | `{invoice_ids}`; each is approved under the same rules as one approval. An invoice with an error or critical finding is skipped. Returns `{approved, skipped: [{id, reason}]}` |
+| GET, POST | `/users` | admin only. List people; add one `{username, name, role, password, approval_limit, is_admin}` |
+| PATCH | `/users/{id}` | admin only. `{name, role, password, approval_limit, clear_limit, is_admin, active}`. An admin cannot disable themself |
+| POST | `/inbox/scan` | reads the watched folder and the mailbox now (they are also read every minute by the worker) |
 | GET | `/health` | database check |
 
 ## Example

@@ -115,3 +115,31 @@ A payment ledger and a list of invoices look alike but mean different things: le
 ## 24. Two-way purchase order matching
 
 An invoice that cites a PO is checked against the uploaded purchase orders: the PO must exist, be for the same supplier and currency, and the invoices citing it must not add up to more than its amount. When no purchase orders have been uploaded at all, nothing is flagged, so the check never punishes a team that does not use POs. Purchase orders that arrive after their invoices trigger a re-check of those invoices. Goods receipts are left out: matching received quantities would need a receiving process this project does not have, so the README calls this two-way matching, not three-way.
+
+## 25. Prebuilt images and a light setup by default
+
+The first run used to build both images on the visitor's laptop, about ten minutes and 4 GB of memory. CI now pushes the `api` and `web` images to GitHub Container Registry; Compose lists both `image:` and `build:`, so it pulls and only builds when the pull fails. The default setup runs one worker that reads every queue and also runs the scheduler (`celery worker -B`); the separate large-scan worker is `--profile full`. A slow scan can hold up a small receipt in the light setup, which is the price of fitting a demo into a small machine.
+
+## 26. Bangladeshi invoices through the same grounding
+
+Bangla digits are translated to 0 to 9 at the start of every parser, so a value is still checked against the characters printed on the page. The lakh grouping (12,50,000) is a known number shape, so the number-style vote never mistakes it for European decimals. The BIN is found by pattern after its label, like a bank account, so it always comes with its line; the buyer's BIN is skipped because Mushak 6.3 prints both. The VAT check allows 15%, 10%, 7.5% and 5% within 0.2 points and only runs on taka or Mushak invoices, so no other invoice gains a warning.
+
+## 27. Payment runs reuse the bank file code
+
+A run is planned, gets its bank file, then is marked paid. The file is made by the same function as the one-off `/payments/batches`, so the locking, the IBAN checks and the pain.001 layout did not change. "Paid" is a timestamp, not a new status, because the supplier history and duplicate checks count approved invoices, and a paid invoice must keep counting.
+
+## 28. Tally vouchers balance by construction
+
+The purchase line is the total less VAT, not the printed subtotal, so every voucher balances even when discount or shipping lines are present. Only invoices in the books' currency are exported, because a foreign-currency voucher needs a rate the invoice does not carry; the response says how many were left out.
+
+## 29. People and limits in the database
+
+Roles, an admin flag, an active flag and a personal approval limit live on `users`. The session token still only carries the user id, and every request reloads the user, so disabling someone takes effect at once. The four-eyes rule and the role limit are unchanged; a personal limit can only make someone stricter or looser than the role default, and an admin cannot disable themself.
+
+## 30. Bulk approval cannot skip a rule
+
+Bulk approval calls the same `approve_one` function as a single approval, invoice by invoice, and refuses any invoice with an error or critical finding. That keeps the fast path for clean invoices without a second set of rules to keep in step.
+
+## 31. Inbox import as an upload
+
+Files from the watched folder or a mailbox go through the same storage, type checks and hash de-duplication as an upload; only the source and sender are recorded. A file younger than five seconds is left for the next scan, so a half-copied PDF is never read.

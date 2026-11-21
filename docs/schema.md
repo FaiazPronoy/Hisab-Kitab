@@ -14,6 +14,8 @@ erDiagram
   invoices ||--o{ corrections : audited_by
   reconciliation_runs ||--o{ reconciliation_items : has
   payment_batches ||--o{ invoices : pays
+  payment_runs ||--o{ invoices : plans
+  invoices ||--o{ invoice_notes : has
 
   documents {
     uuid id PK
@@ -21,6 +23,8 @@ erDiagram
     text filename
     text kind "pdf, image, sheet"
     text role "sheets: invoices, ledger or purchase_orders"
+    text source "upload, inbox, email or demo"
+    text sender "email address or inbox subfolder"
     text status
     int page_count
     int pages_done
@@ -59,6 +63,10 @@ erDiagram
     text currency
     text bank_account "IBAN or account read from the page"
     jsonb bank_evidence
+    text supplier_bin "13 digit BIN, Bangladeshi VAT invoices"
+    jsonb bin_evidence
+    uuid payment_run_id FK
+    timestamptz paid_at
     text approved_by
     timestamptz approved_at
     uuid payment_batch_id FK
@@ -131,6 +139,26 @@ erDiagram
     text name
     text role "clerk or approver"
     text password_hash "scrypt"
+    bool is_admin
+    bool active
+    numeric approval_limit "empty means the role default"
+  }
+  payment_runs {
+    uuid id PK
+    text name
+    date planned_date
+    text status "draft, file_made or paid"
+    text created_by
+    uuid batch_id "the bank file it produced"
+    text paid_by
+    timestamptz paid_at
+  }
+  invoice_notes {
+    int id PK
+    uuid invoice_id FK
+    text author
+    text body
+    jsonb mentions "usernames"
   }
   supplier_labels {
     int id PK
