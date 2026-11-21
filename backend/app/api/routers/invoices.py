@@ -20,13 +20,13 @@ from app.db.models import Correction, ExtractedField, Invoice, ValidationResult
 from app.db.session import get_db
 from app.pipeline import index as index_mod
 from app.pipeline import memory
-from app.pipeline.extract.normalize import norm_invoice_number, norm_supplier
+from app.pipeline.extract.normalize import ascii_digits, norm_invoice_number, norm_supplier
 from app.pipeline.process import revalidate
 
 router = APIRouter(tags=["invoices"])
 MONEY = {"subtotal", "tax", "discount", "shipping", "total"}
 DATES = {"invoice_date", "due_date"}
-TEXT = {"invoice_number", "supplier_name", "customer_name", "po_number", "currency", "bank_account"}
+TEXT = {"invoice_number", "supplier_name", "customer_name", "po_number", "currency", "bank_account", "supplier_bin"}
 ITEM = re.compile(r"^line_items\[(\d+)\]\.(description|quantity|unit_price|amount)$")
 
 
@@ -119,6 +119,7 @@ FIELD_CAPS = {
     "currency": 3,
     "po_number": 100,
     "bank_account": 64,
+    "supplier_bin": 20,
     "payment_terms": 100,
     "description": 1000,
 }
@@ -157,6 +158,8 @@ def _parse(field: str, value: str | None):
     val_str = str(value).strip()
     if field == "bank_account":
         val_str = re.sub(r"\s+", "", val_str).upper()
+    if field == "supplier_bin":
+        val_str = re.sub(r"[\s-]+", "", ascii_digits(val_str))
     max_len = FIELD_CAPS.get(field, 255)
     if len(val_str) > max_len:
         raise HTTPException(422, f"Field '{field}' exceeds maximum length of {max_len} characters.")
@@ -208,6 +211,8 @@ def correct(invoice_id: uuid.UUID, body: PatchIn, db: Session = Depends(get_db),
     if inv.status == "approved":
         inv.status = "needs_review"
         inv.approved_by = inv.approved_at = None
+        # a changed invoice leaves any planned payment run until it is approved again
+        inv.payment_run_id = None
     inv.updated_at = func.now()
     try:
         db.flush()
@@ -240,11 +245,10 @@ def _sync_doc_status(db, doc):
         db.commit()
 
 
-@router.post("/invoices/{invoice_id}/approve")
-def approve(invoice_id: uuid.UUID, body: ApproveIn | None = None, db: Session = Depends(get_db),
-            actor: Actor = Depends(get_actor)):
-    inv = _inv(db, invoice_id)
-    if body and body.version is not None and body.version != inv.version:
+def approve_one(db, inv: Invoice, actor: Actor, version: int | None = None):
+    """Every rule an approval must pass, for one invoice. Raises HTTPException
+    with the reason, or marks the invoice approved and commits."""
+    if version is not None and version != inv.version:
         raise HTTPException(409, "This invoice was changed by someone else. Reload and try again.")
     if inv.status == "approved":
         raise HTTPException(409, f"Already approved by {inv.approved_by or 'someone'}.")
@@ -255,6 +259,9 @@ def approve(invoice_id: uuid.UUID, body: ApproveIn | None = None, db: Session = 
     bank_changed = any(f.rule_code == "BANK_CHANGED" for f in inv.findings)
     if big and actor.role != "approver":
         raise HTTPException(403, f"Invoices of {limit:,.0f} or more need an approver.")
+    own = actor.approval_limit
+    if own is not None and inv.total is not None and abs(inv.total) >= own:
+        raise HTTPException(403, f"Your approval limit is {own:,.0f}. Someone with a higher limit has to approve this invoice.")
     if bank_changed and actor.role != "approver":
         raise HTTPException(403, "New bank details need an approver, after a call to the supplier on a known number.")
     if (big or bank_changed) and actor.user_id is not None:
@@ -274,8 +281,43 @@ def approve(invoice_id: uuid.UUID, body: ApproveIn | None = None, db: Session = 
         db.rollback()
         raise HTTPException(409, "This invoice was changed concurrently. Reload and try again.")
     _sync_doc_status(db, inv.document)
+
+
+@router.post("/invoices/{invoice_id}/approve")
+def approve(invoice_id: uuid.UUID, body: ApproveIn | None = None, db: Session = Depends(get_db),
+            actor: Actor = Depends(get_actor)):
+    inv = _inv(db, invoice_id)
+    approve_one(db, inv, actor, body.version if body else None)
     nxt = _next_review(db, exclude=inv.id)
     return {"status": "approved", "approved_by": actor.name, "next_invoice_id": str(nxt) if nxt else None}
+
+
+class BulkIn(BaseModel):
+    invoice_ids: list[uuid.UUID]
+
+
+@router.post("/invoices/approve-bulk")
+def approve_bulk(body: BulkIn, db: Session = Depends(get_db), actor: Actor = Depends(get_actor)):
+    """Approves several invoices one by one under exactly the rules of a single
+    approval. An invoice with an error or critical finding is never approved in
+    bulk; it has to be opened. Each one that cannot be approved says why."""
+    ids = list(dict.fromkeys(body.invoice_ids))[:200]
+    approved, skipped = [], []
+    for iid in ids:
+        inv = db.get(Invoice, iid)
+        if not inv:
+            skipped.append({"id": str(iid), "reason": "Invoice not found."})
+            continue
+        if any(f.severity in ("critical", "error") for f in inv.findings):
+            skipped.append({"id": str(iid), "reason": "It has an error. Open it and check before approving."})
+            continue
+        try:
+            approve_one(db, inv, actor)
+            approved.append(str(iid))
+        except HTTPException as e:
+            db.rollback()
+            skipped.append({"id": str(iid), "reason": e.detail})
+    return {"approved": approved, "skipped": skipped}
 
 
 def _review_query():

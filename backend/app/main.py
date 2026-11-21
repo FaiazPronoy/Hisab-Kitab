@@ -10,7 +10,9 @@ from sqlalchemy import text
 
 from app.api.deps import require_key
 from app.api.routers import auth as auth_router
-from app.api.routers import documents, invoices, metrics, payments, reconcile, search, suppliers, system
+from app.api.routers import (
+    documents, exports, invoices, metrics, notes, payments, payruns, reconcile, search, suppliers, system, users,
+)
 from app.core.config import get_settings
 from app.core.logging import setup_logging
 from app.core.ratelimit import limiter
@@ -33,12 +35,13 @@ app = FastAPI(title="Hisab Kitab", version="1.0.0", docs_url="/docs", lifespan=l
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 app.add_middleware(SlowAPIMiddleware)
-app.add_middleware(CORSMiddleware, allow_origins=s.cors_list, allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(CORSMiddleware, allow_origins=s.cors_list, allow_methods=["*"], allow_headers=["*"],
+                   expose_headers=["Content-Disposition", "X-Vouchers", "X-Skipped"])
 
 
 auth = [Depends(require_key)]
 for r in (auth_router.router, invoices.router, search.router, reconcile.router, metrics.router, payments.router,
-          system.router, suppliers.router):
+          system.router, suppliers.router, payruns.router, exports.router, notes.router, users.router):
     app.include_router(r, prefix="/api/v1", dependencies=auth)
 app.include_router(documents.router, prefix="/api/v1")
 
