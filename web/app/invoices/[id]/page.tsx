@@ -7,12 +7,25 @@ import { use, useEffect, useMemo, useState } from "react";
 import { api, imageUrl, type Field, type Finding } from "@/lib/api";
 import { Button, Confidence, Empty, ErrorNote, Loading, Money, Note, Sheet, Status, linkCls } from "@/components/ui";
 import { errorText, fieldLabel, ruleText, statusLabel, useLang } from "@/lib/i18n";
+import Notes from "@/components/Notes";
 
 const ORDER = ["invoice_number", "invoice_date", "due_date", "supplier_name", "customer_name", "po_number",
   "currency", "subtotal", "discount", "shipping", "tax", "total"];
 const SEV_ORDER = ["critical", "error", "warning", "info"];
 const MONEY = ["subtotal", "discount", "shipping", "tax", "total"];
 const SEV_INK: Record<string, string> = { critical: "text-failed", error: "text-failed", warning: "text-review", info: "text-muted" };
+
+/** the rubber stamp an AP clerk puts on an approved or paid invoice */
+function Stamp({ paid, who, when }: { paid: boolean; who: string | null; when: string | null }) {
+  const { t } = useLang();
+  return (
+    <div aria-hidden className={clsx("pointer-events-none absolute top-[46%] right-[9%] z-10 rotate-[-7deg] rounded-[4px] border-[3px] px-3 py-1.5 text-center leading-tight mix-blend-multiply",
+      paid ? "border-ink text-ink" : "border-passed text-passed")} style={{ opacity: 0.82 }}>
+      <span className="block text-[20px] font-bold tracking-[0.08em]">{paid ? t("PAID", "পরিশোধিত") : t("APPROVED", "অনুমোদিত")}</span>
+      {who && <span className="num block text-[11px]">{who}{when ? `, ${new Date(when).toLocaleDateString()}` : ""}</span>}
+    </div>
+  );
+}
 
 export default function Workstation({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -145,7 +158,7 @@ export default function Workstation({ params }: { params: Promise<{ id: string }
         </div>
       </div>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
         <section aria-label={t("Page of the file", "ফাইলের পাতা")} className="lg:sticky lg:top-6">
           <div className="mb-2 flex flex-wrap items-center gap-1.5 text-sm">
             {pages.length > 0 ? pages.map((n) => (
@@ -157,7 +170,8 @@ export default function Workstation({ params }: { params: Promise<{ id: string }
             {boxes.length > 0 && <span className="ml-auto text-xs text-muted">{t(`${boxes.length} values marked on this page`, `এই পাতায় ${boxes.length}টি মান চিহ্নিত`)}</span>}
           </div>
           {page && pages.length > 0 ? (
-            <div className="relative overflow-hidden border border-rule bg-white shadow-[2px_2px_0_var(--color-rule)]">
+            <div className="paper relative overflow-hidden rounded-[2px] bg-white">
+              {(inv.status === "approved" || inv.paid) && <Stamp paid={!!inv.paid} who={inv.approved_by} when={inv.approved_at} />}
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={imageUrl(inv.document_id, page)} alt={t(`Page ${page} of ${inv.filename || "the file"}`, `${inv.filename || "ফাইলের"} পাতা ${page}`)} className="block w-full" />
               <svg viewBox="0 0 1 1" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 h-full w-full">
@@ -284,7 +298,9 @@ export default function Workstation({ params }: { params: Promise<{ id: string }
             {msg && <span className={clsx("w-full text-sm sm:w-auto", msg.bad ? "text-failed" : "text-ink2")} role="status">{msg.text}</span>}
           </div>
 
-          <details className="rounded-[4px] border border-rule bg-sheet">
+          <Notes invoiceId={id} />
+
+          <details className="paper rounded-[4px]">
             <summary className="cursor-pointer px-4 py-3 text-sm font-semibold">{t("Change history", "পরিবর্তনের ইতিহাস")} <span className="num ml-1 font-normal text-muted">{inv.corrections.length}</span></summary>
             {inv.corrections.length === 0 ? <p className="border-t border-rule px-4 py-3 text-sm text-ink2">{t("No changes yet.", "এখনো কোনো পরিবর্তন নেই।")}</p> : (
               <ol className="border-t border-rule">{inv.corrections.map((c: any, k: number) => (

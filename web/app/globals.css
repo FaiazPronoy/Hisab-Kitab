@@ -159,10 +159,24 @@ input[type="checkbox"] {
   box-shadow: 0 1px 0 rgb(0 0 0 / 0.4);
 }
 
+/* the folder's spine: a soft crease where the back cover meets the front */
+.spine {
+  box-shadow: inset -10px 0 12px -12px rgb(36 33 28 / 0.35);
+}
+
+.dark .spine {
+  box-shadow: inset -10px 0 12px -12px rgb(0 0 0 / 0.8);
+}
+
 /* the index tab of the active section: it joins the folder like a real tab */
 .tab-on {
   background: var(--color-folder);
   box-shadow: inset 0 1px 0 var(--color-rule), inset 0 -1px 0 var(--color-rule), inset 1px 0 0 var(--color-rule);
+}
+
+/* a scrolling table keeps its screen-reader-only labels inside it, so they cannot widen the page */
+.overflow-x-auto {
+  position: relative;
 }
 
 /* tables are ruled ledger paper: no corners on rows */
@@ -185,6 +199,10 @@ input[type="checkbox"] {
   padding: 10px 12px;
   border-bottom: 1px solid var(--color-rule);
   vertical-align: top;
+}
+
+.tbl.mid td {
+  vertical-align: middle;
 }
 
 .tbl tbody tr:last-child td {

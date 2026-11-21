@@ -29,7 +29,25 @@ export function Button({ variant = "primary", pending, className, children, disa
 }
 
 /** a sheet laid on the folder: the container for one piece of work */
-export function Sheet({ title, meta, right, children, className, id }: { title?: ReactNode; meta?: ReactNode; right?: ReactNode; children: ReactNode; className?: string; id?: string }) {
+/** an index tab sticking up from a sheet, the way a file is labelled in a folder */
+export function Tab({ children, right }: { children: ReactNode; right?: ReactNode }) {
+  return (
+    <div className="relative z-[1] -mb-px flex items-end justify-between gap-4">
+      <h2 className="rounded-t-[4px] border border-b-0 border-rule bg-sheet px-4 pt-2 pb-1.5 text-[15px] font-semibold text-ink">{children}</h2>
+      {right && <div className="pb-1.5">{right}</div>}
+    </div>
+  );
+}
+
+export function Sheet({ title, meta, right, children, className, id, tab }: { title?: ReactNode; meta?: ReactNode; right?: ReactNode; children: ReactNode; className?: string; id?: string; tab?: ReactNode }) {
+  if (tab) {
+    return (
+      <section id={id} className={clsx("min-w-0", className)}>
+        <Tab right={right}>{tab}{meta ? <span className="num ml-2 text-xs font-normal text-muted">{meta}</span> : null}</Tab>
+        <div className="paper rounded-[4px] rounded-tl-none">{children}</div>
+      </section>
+    );
+  }
   return (
     <section id={id} className={clsx("paper min-w-0 rounded-[4px]", className)}>
       {title && (
@@ -133,10 +151,11 @@ export function Spinner() {
 
 export function PageTitle({ title, sub, right }: { title: ReactNode; sub?: ReactNode; right?: ReactNode }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+    // a ledger page heading: the title sits on a ruled line, like the head of a column in the book
+    <div className="mb-7 flex flex-wrap items-end justify-between gap-x-6 gap-y-3 border-b border-ink pb-3">
       <div className="min-w-0">
-        <h1 className="text-[26px] font-semibold tracking-[-0.02em] text-ink">{title}</h1>
-        {sub && <p className="mt-1.5 max-w-[62ch] text-sm text-ink2">{sub}</p>}
+        <h1 className="text-[30px] leading-tight font-semibold tracking-[-0.025em] text-ink">{title}</h1>
+        {sub && <p className="mt-1 max-w-[62ch] text-sm text-ink2">{sub}</p>}
       </div>
       {right && <div className="flex flex-wrap items-center gap-2">{right}</div>}
     </div>

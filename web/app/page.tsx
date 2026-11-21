@@ -4,9 +4,11 @@ import clsx from "clsx";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { api, eventsUrl, type Doc, type InvoiceSummary } from "@/lib/api";
-import { Button, Money, PageTitle, Sheet, Spinner, Status, linkCls } from "@/components/ui";
+import { Button, Money, PageTitle, Sheet, Spinner, Status, Tab, linkCls } from "@/components/ui";
 import { bnNum, ruleText, useLang } from "@/lib/i18n";
 import { PageTop } from "@/components/bits";
+import Mentions from "@/components/Mentions";
+import FiledInvoice from "@/components/FiledInvoice";
 
 type Row = { key: string; filename: string; id?: string; status: string; error?: string | null; doc?: Doc };
 type System = { extractor: { name: "rules" | "gemini"; model: string | null }; receipts: { rules: number; gemini: number; of: number };
@@ -90,7 +92,8 @@ function Welcome({ sys }: { sys: System }) {
     }
   };
   return (
-    <section className="max-w-[46rem] py-6" aria-labelledby="welcome-h">
+    <section className="grid items-center gap-x-16 gap-y-12 py-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]" aria-labelledby="welcome-h">
+      <div className="max-w-[46rem]">
       <h1 id="welcome-h" className="text-[30px] font-semibold tracking-[-0.025em]">{t("Nothing has arrived yet.", "এখনো কিছু আসেনি।")}</h1>
       <p className="mt-3 max-w-[56ch] text-base text-ink2">
         {t("Invoices that arrive by upload or email land here. Hisab Kitab reads each one, checks every value against its page, and keeps the doubtful ones for a reviewer.",
@@ -103,6 +106,8 @@ function Welcome({ sys }: { sys: System }) {
       {loading && <p className="mt-3 text-sm text-ink2" role="status">{t("Reading 13 files. The pile fills in as each one is finished.", "১৩টি ফাইল পড়া হচ্ছে। প্রতিটি শেষ হলেই স্তূপে যোগ হবে।")}</p>}
       {(err || sys.demo.error) && <p className="mt-3 text-sm text-failed" role="alert">{err || sys.demo.error}</p>}
       <div className="mt-8 border-t border-rule pt-4"><Extractor sys={sys} /></div>
+      </div>
+      <FiledInvoice />
     </section>
   );
 }
@@ -136,14 +141,14 @@ function PileView({ top, rest, all }: { top: InvoiceSummary & { filename?: strin
   const box: number[] | undefined = first ? detail.data.fields[first.field].bbox : undefined;
   return (
     <section aria-labelledby="pile-h">
-      <h2 id="pile-h" className="mb-4 text-base font-semibold">{t("On top of the pile", "স্তূপের উপরে")}</h2>
+      <Tab><span id="pile-h">{t("On top of the pile", "স্তূপের উপরে")}</span></Tab>
       <div className="relative">
         {/* the next two invoices peek out from under the top one */}
         {rest.slice(0, 2).map((r, k) => (
           <div key={r.id} aria-hidden className="paper absolute inset-x-0 top-0 h-full rounded-[2px]"
             style={{ transform: `translate(${(k + 1) * 6}px, ${(k + 1) * 6}px) rotate(${k ? -0.6 : 0.5}deg)`, zIndex: 0 }} />
         ))}
-        <article className="paper relative z-10 grid gap-6 rounded-[2px] p-5 sm:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
+        <article className="paper relative z-10 grid gap-6 rounded-[4px] rounded-tl-none p-5 sm:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
           <PageTop docId={top.document_id} page={top.page_start} height={232} zoom={1.7} boxes={box ? [box] : []} alt={t(`First page of ${top.filename || "the invoice"}`, `${top.filename || "ইনভয়েসের"} প্রথম পাতা`)} />
           <div className="flex min-w-0 flex-col">
             <p className="text-[13px] text-muted">{top.filename}</p>
@@ -235,9 +240,10 @@ export default function Inbox() {
       <PageTitle title={t("Inbox", "ইনবক্স")} sub={m.data ? t(
         `${waiting} ${waiting === 1 ? "invoice waits" : "invoices wait"} for a reviewer, and ${unpaid} approved ${unpaid === 1 ? "invoice is" : "invoices are"} not paid yet`,
         `${bnNum(waiting, lang)}টি ইনভয়েস রিভিউর অপেক্ষায়, আর ${bnNum(unpaid, lang)}টি অনুমোদিত ইনভয়েস এখনো পরিশোধ হয়নি`) : undefined} />
-      <div className="grid items-start gap-10 xl:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-10 xl:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
         <Pile />
         <aside className="min-w-0 space-y-6" aria-label={t("Add invoices", "ইনভয়েস যোগ করুন")}>
+          <Mentions />
           <div
             onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
             onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrag(false); }}

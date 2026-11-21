@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
+import Mark from "@/components/Wordmark";
 import { useLang } from "@/lib/i18n";
 import { isDark, setSession, toggleTheme, type Session } from "@/lib/session";
 
@@ -16,22 +17,26 @@ const GROUPS: { label: [string, string]; links: Item[] }[] = [
   ] },
   { label: ["Daily work", "রোজকার কাজ"], links: [
     { href: "/review", label: ["To review", "রিভিউ বাকি"], count: "review" },
-    { href: "/payments", label: ["Payments", "পেমেন্ট"], count: "unpaid" },
+    { href: "/due", label: ["What is due", "কী বাকি"], count: "unpaid" },
+    { href: "/payments", label: ["Payment runs", "পেমেন্ট রান"] },
     { href: "/suppliers", label: ["Suppliers", "সরবরাহকারী"] },
     { href: "/search", label: ["Search", "খুঁজুন"] },
     { href: "/reconcile", label: ["Match ledger", "লেজার মেলান"] },
   ] },
   { label: ["Reports", "রিপোর্ট"], links: [
     { href: "/metrics", label: ["Numbers", "পরিসংখ্যান"] },
+    { href: "/export", label: ["Export to accounts", "হিসাবে তুলুন"] },
+  ] },
+  { label: ["Team", "দল"], links: [
+    { href: "/people", label: ["People", "লোকজন"], admin: true },
   ] },
 ];
 
 /** the logo is the name set in type */
 export function Wordmark({ className }: { className?: string }) {
   return (
-    <Link href="/" className={clsx("block leading-none text-ink no-underline", className)} aria-label="Hisab Kitab, home">
-      <span className="block text-[19px] font-bold tracking-[-0.02em]">Hisab Kitab</span>
-      <span lang="bn" className="mt-1 block font-bangla text-[13px] text-muted">হিসাব কিতাব</span>
+    <Link href="/" className={clsx("block no-underline", className)} aria-label="Hisab Kitab, home">
+      <Mark />
     </Link>
   );
 }
@@ -44,7 +49,7 @@ function Links({ session, onPick }: { session: Session; onPick?: () => void }) {
   const { t } = useLang();
   return (
     <nav aria-label={t("Main", "প্রধান")}>
-      {GROUPS.map((g) => (
+      {GROUPS.filter((g) => g.links.some((l) => !l.admin || session.is_admin)).map((g) => (
         <div key={g.label[0]} className="mt-6 first:mt-0">
           <p className="mb-2 pl-3 text-xs text-muted">{t(g.label[0], g.label[1])}</p>
           <ul>
@@ -108,7 +113,7 @@ export default function Nav({ session }: { session: Session }) {
 
   return (
     <>
-      <aside className="fixed inset-y-0 left-0 z-20 hidden w-60 flex-col border-r border-rule bg-back py-6 pl-4 lg:flex">
+      <aside className="spine fixed inset-y-0 left-0 z-20 hidden w-60 flex-col border-r border-rule bg-back py-6 pl-4 lg:flex">
         <Wordmark className="pl-3" />
         <div className="mt-10 flex-1"><Links session={session} /></div>
         <div className="pr-4 pl-3"><Me session={session} /></div>

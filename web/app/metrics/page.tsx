@@ -33,9 +33,9 @@ export default function Metrics() {
   return (
     <>
       {head}
-      <Sheet className="p-6">
-        <h2 className="text-base font-semibold">{t("Where every invoice stands", "প্রতিটি ইনভয়েস কোথায় আছে")}</h2>
-        <p className="mt-1 text-sm text-ink2">
+      <Sheet tab={t("Where every invoice stands", "প্রতিটি ইনভয়েস কোথায় আছে")}>
+        <div className="p-6">
+        <p className="text-sm text-ink2">
           {t(`${nInv} invoices from ${nDocs} files`, `${bnNum(nDocs, lang)}টি ফাইল থেকে ${bnNum(nInv, lang)}টি ইনভয়েস`)}
           {failed ? t(`, and ${failed} ${failed === 1 ? "file" : "files"} could not be read in full`, `, আর ${bnNum(failed, lang)}টি ফাইল পুরো পড়া যায়নি`) : ""}
         </p>
@@ -59,6 +59,7 @@ export default function Metrics() {
             </ul>
           </>
         )}
+        </div>
       </Sheet>
 
       <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">

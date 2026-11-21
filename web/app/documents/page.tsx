@@ -29,12 +29,13 @@ export default function Documents() {
   return (
     <>
       <PageTitle title={t("Documents", "ডকুমেন্ট")} sub={t("Newest first", "নতুনগুলো আগে")} />
-      <div className="-mx-4 mb-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-        <div className="flex w-max gap-5 border-b border-rule" role="tablist" aria-label={t("Filter by status", "অবস্থা দিয়ে বাছুন")}>
+      {/* status filters are the folder's index tabs; the chosen one joins the sheet below */}
+      <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+        <div className="relative z-[1] -mb-px flex w-max gap-1" role="tablist" aria-label={t("Filter by status", "অবস্থা দিয়ে বাছুন")}>
           {tabs.map(([v, label, n]) => (
             <button key={v || "all"} type="button" role="tab" aria-selected={status === v} onClick={() => setStatus(v)}
-              className={clsx("-mb-px flex h-9 items-center gap-1.5 border-b-2 text-sm first-letter:uppercase max-sm:h-11",
-                status === v ? "border-cobalt font-semibold text-ink" : "border-transparent text-ink2 hover:text-ink")}>
+              className={clsx("flex h-9 items-center gap-1.5 rounded-t-[4px] border border-b-0 px-3.5 text-sm first-letter:uppercase max-sm:h-11",
+                status === v ? "border-rule bg-sheet font-semibold text-ink" : "border-transparent bg-back/70 text-ink2 hover:bg-back hover:text-ink")}>
               {label}{m.data && <span className="num text-xs text-muted">{bnNum(n, lang)}</span>}
             </button>
           ))}
@@ -43,7 +44,7 @@ export default function Documents() {
 
       {q.isLoading ? <Loading rows={6} /> : q.isError ? <ErrorNote retry={() => q.refetch()}>{t("Could not load the documents.", "ডকুমেন্ট লোড হয়নি।")} {(q.error as Error).message}</ErrorNote>
         : !items.length ? <Sheet><Empty action={<Link href="/" className={linkCls}>{t("Upload files", "ফাইল আপলোড")}</Link>}>{status ? t("No files with this status.", "এই অবস্থায় কোনো ফাইল নেই।") : t("No files yet.", "এখনো কোনো ফাইল নেই।")}</Empty></Sheet> : (
-        <Sheet>
+        <Sheet className="rounded-tl-none">
           <table className="tbl hidden text-sm sm:table">
             <thead><tr><th>{t("File", "ফাইল")}</th><th>{t("Came from", "কোথা থেকে")}</th><th className="r">{t("Pages", "পাতা")}</th><th>{t("Status", "অবস্থা")}</th><th className="r">{t("Arrived", "এসেছে")}</th></tr></thead>
             <tbody>

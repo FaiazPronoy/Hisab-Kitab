@@ -4,8 +4,14 @@ import clsx from "clsx";
 import Link from "next/link";
 import { use, useState } from "react";
 import { api, type Doc } from "@/lib/api";
-import { Status, Empty, ErrorNote, Loading, PageTitle, Sheet, Spinner } from "@/components/ui";
+import { Empty, ErrorNote, Loading, Money, PageTitle, Sheet, Spinner, Status } from "@/components/ui";
 import { useLang } from "@/lib/i18n";
+
+// why a page was read the way it was, in words
+const WHY: Record<string, [string, string]> = {
+  text_ok: ["the PDF carries clean text", "PDF-এ পরিষ্কার লেখা আছে"], no_text: ["no text layer, so OCR", "লেখা নেই, তাই OCR"],
+  scan: ["a scanned page", "স্ক্যান করা পাতা"], image: ["an image file", "ছবির ফাইল"],
+};
 
 const READ_BY: Record<string, [string, string]> = {
   text_layer: ["text in the PDF", "PDF-এর লেখা"], ocr: ["OCR", "OCR"], ocr_heavy: ["OCR, large scan", "OCR, বড় স্ক্যান"],
@@ -76,7 +82,7 @@ export default function DocumentDetail({ params }: { params: Promise<{ id: strin
                     <td><Link className="font-medium text-ink hover:text-cobalt hover:underline" href={`/invoices/${i.id}`}>{i.supplier_name || t("Unknown supplier", "অজানা সরবরাহকারী")}</Link></td>
                     <td className="num text-[13px]">{i.invoice_number || <span className="font-sans text-muted">{t("no number", "নম্বর নেই")}</span>}</td>
                     <td className="num whitespace-nowrap text-[13px]">{i.invoice_date || "-"}</td>
-                    <td className="r num whitespace-nowrap">{i.total ?? "-"} <span className="text-xs text-muted">{i.currency}</span></td>
+                    <td className="r"><Money v={i.total} ccy={i.currency} /></td>
                     <td className="whitespace-nowrap text-muted">{i.sheet_name ? `${i.sheet_name}${i.row_index ? t(`, row ${i.row_index}`, `, সারি ${i.row_index}`) : ""}` : t(`page ${i.page_start}`, `পাতা ${i.page_start}`)}</td>
                     <td><Status value={i.status} /></td>
                   </tr>
@@ -87,13 +93,13 @@ export default function DocumentDetail({ params }: { params: Promise<{ id: strin
         )}
       </Sheet>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         {d.pages && d.pages.length > 0 ? (
           <Sheet title={t("Pages", "পাতা")} meta={t(`${d.pages_done} of ${d.page_count} read`, `${d.page_count}টির মধ্যে ${d.pages_done}টি পড়া`)}>
             <div className="flex flex-wrap gap-1 border-b border-rule px-4 py-3" aria-hidden>
               {d.pages.map((p) => (
                 <span key={p.page_no} title={`Page ${p.page_no}: ${p.status}`}
-                  className={clsx("h-3 w-3 rounded-[2px]", p.status === "done" ? (p.source === "text_layer" ? "bg-cobalt" : "bg-[#5fa39a]") : p.status === "failed" ? "bg-[#c4242a]" : "bg-rule")} />
+                  className={clsx("h-3 w-3 rounded-[2px]", p.status === "done" ? (p.source === "text_layer" ? "bg-ink" : "bg-ink2/60") : p.status === "failed" ? "bg-failed" : "bg-rule")} />
               ))}
             </div>
             <div className="max-h-80 overflow-auto">
@@ -104,7 +110,7 @@ export default function DocumentDetail({ params }: { params: Promise<{ id: strin
                     <tr key={p.page_no}>
                       <td className="r num">{p.page_no}</td>
                       <td className="whitespace-nowrap">{p.source ? (READ_BY[p.source] ? t(READ_BY[p.source][0], READ_BY[p.source][1]) : p.source.replaceAll("_", " ")) : "-"}</td>
-                      <td className="text-muted">{p.reason || "-"}</td>
+                      <td className="text-muted">{p.reason ? (WHY[p.reason] ? t(WHY[p.reason][0], WHY[p.reason][1]) : p.reason.replaceAll("_", " ")) : "-"}</td>
                       <td className="r num">{p.ocr_conf != null ? p.ocr_conf.toFixed(2) : "-"}</td>
                       <td><Status value={p.status} /></td>
                     </tr>

@@ -29,7 +29,7 @@ export default function SupplierFile({ params }: { params: Promise<{ key: string
       {changed.length > 0 && <div className="mb-6"><Note tone="warn">{t("This supplier sent bank details that differ from the approved ones. Call the supplier on a number you already know before an approver accepts them.",
         "এই সরবরাহকারী অনুমোদিত তথ্যের থেকে আলাদা ব্যাংক তথ্য পাঠিয়েছে। অনুমোদনের আগে জানা নম্বরে সরবরাহকারীকে ফোন করুন।")}</Note></div>}
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
         <Sheet title={t("Bank details", "ব্যাংক তথ্য")} meta={t("in the order they first appeared", "প্রথম যে ক্রমে এসেছে")}>
           {!banks.length ? <Empty>{t("No invoice from this supplier printed bank details.", "এই সরবরাহকারীর কোনো ইনভয়েসে ব্যাংক তথ্য ছাপা নেই।")}</Empty> : (
             <ol>
