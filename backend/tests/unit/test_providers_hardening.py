@@ -164,3 +164,21 @@ def test_budget_counter_and_reset():
     assert round(get_total_spent(None), 2) == 0.42
     reset_budget_counter()
     assert get_total_spent(None) == 0.0
+
+
+def test_a_down_redis_is_skipped_for_a_minute(monkeypatch):
+    from redis.exceptions import ConnectionError as RedisConnectionError
+
+    from app.pipeline.extract import providers
+
+    class Down:
+        def get(self, *_):
+            raise RedisConnectionError("refused")
+
+    monkeypatch.setattr(providers, "_redis_client", Down())
+    monkeypatch.setattr(providers, "_redis_down_until", 0.0)
+    assert providers._get_redis() is not None
+    providers.get_total_spent(None)  # fails once and marks Redis down
+    assert providers._get_redis() is None
+    monkeypatch.setattr(providers, "_redis_down_until", 0.0)
+    assert providers._get_redis() is not None

@@ -151,8 +151,16 @@ _sem: threading.Semaphore | None = None
 _redis_client = None
 
 
+_redis_down_until = 0.0
+REDIS_RETRY_SECONDS = 60
+
+
 def _get_redis():
     global _redis_client
+    # after a failed connection, skip Redis for a minute instead of waiting
+    # seconds on every LLM call (inline runs and tests have no Redis)
+    if time.monotonic() < _redis_down_until:
+        return None
     if _redis_client is None:
         try:
             import redis
@@ -160,6 +168,17 @@ def _get_redis():
         except Exception:
             _redis_client = False
     return _redis_client if _redis_client is not False else None
+
+
+def _redis_failed(exc: Exception):
+    global _redis_down_until
+    try:
+        from redis.exceptions import ConnectionError as RedisConnectionError
+        from redis.exceptions import TimeoutError as RedisTimeoutError
+    except ImportError:
+        return
+    if isinstance(exc, (RedisConnectionError, RedisTimeoutError)):
+        _redis_down_until = time.monotonic() + REDIS_RETRY_SECONDS
 
 
 SLIDING_WINDOW_LUA = """
@@ -205,8 +224,8 @@ def get_total_spent(db) -> float:
                 spent = float(val or 0.0)
                 rc.set("docintel:llm:spent", spent)
                 return spent
-        except Exception:
-            pass
+        except Exception as e:
+            _redis_failed(e)
     if db is not None:
         try:
             from sqlalchemy import func, select
@@ -227,8 +246,8 @@ def reset_budget_counter():
     if rc:
         try:
             rc.delete("docintel:llm:spent")
-        except Exception:
-            pass
+        except Exception as e:
+            _redis_failed(e)
 
 
 def record_spent(db, cost: float):
@@ -240,8 +259,8 @@ def record_spent(db, cost: float):
             if not rc.exists("docintel:llm:spent"):
                 get_total_spent(db)
             rc.incrbyfloat("docintel:llm:spent", cost)
-        except Exception:
-            pass
+        except Exception as e:
+            _redis_failed(e)
 
 
 def _take_token():
@@ -259,8 +278,8 @@ def _take_token():
             raise LlmError("LLM rate limit wait timed out (sliding window full)", transient=True)
         except LlmError:
             raise
-        except Exception:
-            pass
+        except Exception as e:
+            _redis_failed(e)
     bucket, _ = _limits()
     bucket.take()
 
