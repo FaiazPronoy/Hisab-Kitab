@@ -11,7 +11,7 @@ from app.db.models import User
 from app.db.session import SessionLocal
 
 
-def ensure_user(username: str, name: str, role: str, password: str) -> None:
+def ensure_user(username: str, name: str, role: str, password: str, is_admin: bool = False) -> None:
     if role not in ("clerk", "approver"):
         raise SystemExit("role must be clerk or approver")
     with SessionLocal() as db:
@@ -20,6 +20,8 @@ def ensure_user(username: str, name: str, role: str, password: str) -> None:
             u = User(username=username.lower())
             db.add(u)
         u.name, u.role, u.password_hash = name, role, hash_password(password)
+        u.is_admin = is_admin or bool(u.is_admin)
+        u.active = True
         db.commit()
 
 

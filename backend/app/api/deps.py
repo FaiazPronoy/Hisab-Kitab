@@ -37,8 +37,10 @@ def require_browser_key(x_api_key: str | None = Header(None), api_key: str | Non
 
 
 class Actor:
-    def __init__(self, name: str, role: str, user_id: int | None = None):
-        self.name, self.role, self.user_id = name, role, user_id
+    def __init__(self, name: str, role: str, user_id: int | None = None, username: str | None = None,
+                 is_admin: bool = False, approval_limit=None):
+        self.name, self.role, self.user_id, self.username = name, role, user_id, username
+        self.is_admin, self.approval_limit = is_admin, approval_limit
 
 
 def get_actor(authorization: str | None = Header(None), db: Session = Depends(get_db)) -> Actor:
@@ -47,9 +49,12 @@ def get_actor(authorization: str | None = Header(None), db: Session = Depends(ge
     if authorization and authorization.lower().startswith("bearer "):
         uid = read_token(authorization[7:].strip())
         u = db.get(User, uid) if uid is not None else None
+        if u and not u.active:
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "This account is disabled. Ask an admin.")
         if u:
-            return Actor(u.name, u.role, u.id)
+            return Actor(u.name, u.role, u.id, u.username, bool(u.is_admin), u.approval_limit)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Your session has expired. Sign in again.")
     if not get_settings().require_login:
-        return Actor("api", "approver")
+        # scripts and the eval act as the API itself, with full rights
+        return Actor("api", "approver", is_admin=True)
     raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sign in to change or approve invoices.")

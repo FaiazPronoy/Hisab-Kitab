@@ -95,6 +95,8 @@ const ERRORS_BN: [RegExp, string][] = [
   [/already in a payment file/, "ইনভয়েসটি পেমেন্ট ফাইলে আছে, আর বদলানো যাবে না।"],
   [/Already approved/, "ইতিমধ্যে অনুমোদিত।"],
   [/Sign in/, "বদল বা অনুমোদন করতে সাইন ইন করুন।"],
+  [/Your approval limit is/, "এই ইনভয়েস আপনার অনুমোদন সীমার বেশি। বেশি সীমার কাউকে অনুমোদন করতে হবে।"],
+  [/account is disabled/, "এই অ্যাকাউন্ট বন্ধ। অ্যাডমিনকে বলুন।"],
 ];
 export function errorText(msg: string, lang: Lang) {
   if (lang !== "bn") return msg;

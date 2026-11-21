@@ -55,7 +55,7 @@ def main(client=None, api_key=None):
     command line talks to the running API over HTTP; the app's own "Load the
     demo" button passes a client that calls the app in the same process."""
     ensure_user("nadia", "Nadia Rahman", "clerk", "demo-clerk")
-    ensure_user("farhan", "Farhan Hossain", "approver", "demo-approver")
+    ensure_user("farhan", "Farhan Hossain", "approver", "demo-approver", is_admin=True)
     if client is None:
         client = httpx.Client(base_url=os.environ.get("API_URL", "http://api:8000/api/v1"), timeout=300)
     h = {"X-API-Key": api_key or os.environ.get("API_KEY", "local-dev-key")}
