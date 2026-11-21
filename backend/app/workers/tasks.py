@@ -135,3 +135,11 @@ def index(self, document_id: str, invoice_ids: list[str]):
 def sweep(self, timeout_seconds: int = 900):
     with SessionLocal() as db:
         return process.sweep_stuck_documents(db, timeout_seconds=timeout_seconds)
+
+
+@celery.task(bind=True, acks_late=True)
+def inbox(self):
+    """Reads the watched folder and, if one is set up, the mailbox."""
+    from app.pipeline import inbox as inbox_mod
+    with SessionLocal() as db:
+        return {"folder": inbox_mod.scan_folder(db), "mail": inbox_mod.fetch_mail(db)}

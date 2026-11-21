@@ -36,7 +36,7 @@ def enqueue(document_id: str):
 
 
 def _handle_document_storage(db: Session, name: str, digest: str, info, size: int, tmp_path: Path, st,
-                             role: str | None = None) -> dict:
+                             role: str | None = None, source: str = "upload", sender: str | None = None) -> dict:
     existing = db.scalar(select(Document).where(Document.sha256 == digest))
     if existing:
         tmp_path.unlink(missing_ok=True)
@@ -63,7 +63,7 @@ def _handle_document_storage(db: Session, name: str, digest: str, info, size: in
     try:
         tmp_path.replace(dest_path)
         doc = Document(sha256=digest, filename=name, mime=info.mime, size_bytes=size, storage_key=key, kind=info.kind,
-                       role=role if info.kind == "sheet" else None)
+                       role=role if info.kind == "sheet" else None, source=source, sender=sender)
         db.add(doc)
         db.flush()
         job = Job(document_id=doc.id, queue="ingest")

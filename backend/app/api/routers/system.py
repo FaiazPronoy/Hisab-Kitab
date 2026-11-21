@@ -38,7 +38,7 @@ def ensure_demo_users() -> bool:
         if db.scalar(select(func.count()).select_from(User)):
             return False
         for username, name, role, pw in DEMO_PEOPLE:
-            db.add(User(username=username, name=name, role=role, password_hash=hash_password(pw)))
+            db.add(User(username=username, name=name, role=role, password_hash=hash_password(pw), is_admin=role == "approver"))
         db.commit()
     return True
 
@@ -55,8 +55,20 @@ def system(db: Session = Depends(get_db)):
     docs = db.scalar(select(func.count()).select_from(Document))
     loaded = db.scalar(select(func.count()).select_from(Document).where(Document.filename == "three_invoices.pdf")) > 0
     state = "loaded" if loaded and _demo["state"] != "loading" else _demo["state"]
+    from app.pipeline.inbox import mailbox_ready
+    s = get_settings()
     return {"extractor": extractor(), "receipts": RECEIPTS, "documents": docs,
-            "demo": {"state": state, "error": _demo["error"]}}
+            "demo": {"state": state, "error": _demo["error"]},
+            "inbox": {"folder": bool(s.inbox_dir), "mailbox": mailbox_ready()}}
+
+
+@router.post("/inbox/scan")
+def scan_inbox(db: Session = Depends(get_db), _actor: Actor = Depends(get_actor)):
+    """Reads the watched folder and the mailbox now instead of waiting for the next minute."""
+    from app.pipeline import inbox
+    if not get_settings().inbox_dir and not inbox.mailbox_ready():
+        raise HTTPException(409, "No inbox folder or mailbox is set up. Set INBOX_DIR, or IMAP_HOST, IMAP_USER and IMAP_PASSWORD.")
+    return {"folder": inbox.scan_folder(db), "mail": inbox.fetch_mail(db)}
 
 
 def _load_demo():

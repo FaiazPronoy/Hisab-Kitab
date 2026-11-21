@@ -19,6 +19,7 @@ x-backend: &backend
   # the source folders are mounted so a change in the clone shows without a rebuild
   volumes:
     - storage:/data/storage
+    - ./inbox:/data/inbox
     - ./backend/app:/app/app
     - ./backend/config:/app/config
     - ./backend/tests:/app/tests

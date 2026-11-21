@@ -23,6 +23,7 @@ web/out/
 next-env.d.ts
 
 # generated data and runtime files
+inbox/
 data/
 eval/out/
 eval/generated/
