@@ -24,9 +24,24 @@ def _ref_text(pdf: Path) -> str:
         return d[0].get_text()
 
 
+def available(engine: str) -> bool:
+    """Tesseract is a system program; a machine without it skips that engine."""
+    if engine != "tesseract":
+        return True
+    try:
+        import pytesseract
+        pytesseract.get_tesseract_version()
+        return True
+    except Exception:
+        return False
+
+
 def run(scans: list[dict], gen: Path, per_tier: int = 6) -> dict:
     out = {}
     for engine in ("rapidocr", "tesseract"):
+        if not available(engine):
+            out[engine] = {"skipped": "not installed on the machine that ran the eval"}
+            continue
         eng = get_engine(engine)
         for tier in ("clean", "medium", "heavy"):
             rows = [s for s in scans if s["tier"] == tier][:per_tier]
