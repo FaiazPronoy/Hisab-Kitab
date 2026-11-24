@@ -17,12 +17,13 @@ from sqlalchemy.orm import Session
 from app.api.deps import Actor, get_actor
 from app.api.routers.payments import build_batch
 from app.api.serialize import inv_summary
-from app.db.models import Correction, Document, Invoice, PaymentRun
+from app.db.models import Correction, Document, Invoice, PaymentRun, ValidationResult
 from app.db.session import get_db
 
 router = APIRouter(tags=["payment runs"])
 UNPAID = ("approved", "auto_validated", "needs_review")
 GROUPS = ("overdue", "this_week", "later", "no_due_date")
+DUPLICATE_RULES = ("DUP_INVOICE", "DUP_CONFLICT", "DUP_SUSPECTED")
 
 
 def _invoice_rows(db):
@@ -30,12 +31,51 @@ def _invoice_rows(db):
             .where((Document.role.is_(None) | (Document.role == "invoices")), Invoice.paid_at.is_(None)))
 
 
+def is_credit(i: Invoice) -> bool:
+    """A credit note lowers what is owed to its supplier; it is never a payable."""
+    return i.doc_type == "credit_note" or (i.total is not None and i.total < 0)
+
+
 def _totals(invs) -> dict[str, str]:
+    """Signed sums per currency: a credit note counts as a negative amount."""
     sums: dict[str, Decimal] = defaultdict(Decimal)
     for i in invs:
         if i.total is not None and i.currency:
-            sums[i.currency] += abs(i.total)
+            sums[i.currency] += -abs(i.total) if is_credit(i) else i.total
     return {c: f"{v:.2f}" for c, v in sorted(sums.items())}
+
+
+def duplicate_of(db, invs) -> dict:
+    """invoice id -> the earlier invoice it looks like a copy of, from the duplicate checks.
+
+    Both invoices of a pair can carry the finding, so only the one that arrived
+    later is the copy; the first one stays counted."""
+    ids = [i.id for i in invs]
+    if not ids:
+        return {}
+    rows = db.execute(select(ValidationResult.invoice_id, ValidationResult.related_invoice_id, ValidationResult.rule_code,
+                             ValidationResult.expected)
+                      .where(ValidationResult.invoice_id.in_(ids), ValidationResult.rule_code.in_(DUPLICATE_RULES),
+                             ValidationResult.related_invoice_id.is_not(None))).all()
+    pair_ids = {r[0] for r in rows} | {r[1] for r in rows}
+    arrived = dict(db.execute(select(Invoice.id, Invoice.created_at).where(Invoice.id.in_(pair_ids))).all())
+    out = {}
+    for inv_id, other_id, code, number in rows:
+        if other_id not in arrived:
+            continue
+        if (arrived[inv_id], str(inv_id)) > (arrived[other_id], str(other_id)):
+            out.setdefault(inv_id, {"id": str(other_id), "invoice_number": number, "rule_code": code})
+    # the duplicate checks compare a register row only with other rows, so the same
+    # invoice read once from a PDF and once from a spreadsheet is caught here
+    first_seen = {}
+    for i in sorted(invs, key=lambda x: (x.created_at, str(x.id))):
+        key = (i.supplier_norm, i.invoice_number_norm, i.currency, i.total)
+        if not (i.supplier_norm and i.invoice_number_norm and i.total is not None):
+            continue
+        if key in first_seen and i.id not in out:
+            out[i.id] = {"id": str(first_seen[key].id), "invoice_number": i.invoice_number, "rule_code": "SAME_INVOICE"}
+        first_seen.setdefault(key, i)
+    return out
 
 
 def group_for(due: date | None, today: date) -> str:
@@ -51,22 +91,32 @@ def group_for(due: date | None, today: date) -> str:
 @router.get("/payables")
 def payables(today: date | None = None, db: Session = Depends(get_db)):
     """Unpaid invoices that are approved, passed their checks or wait for review,
-    grouped as overdue, due within seven days, later, or with no due date."""
+    grouped as overdue, due within seven days, later, or with no due date.
+    Open credit notes are listed apart under credits. A suspected duplicate
+    is listed with the invoice it resembles and left out of every total, so
+    the same money is never counted twice."""
     today = today or date.today()
     invs = db.scalars(_invoice_rows(db).where(Invoice.status.in_(UNPAID))
                       .order_by(Invoice.due_date.asc().nullslast(), Invoice.created_at)).all()
     runs = {r.id: r for r in db.scalars(select(PaymentRun).where(PaymentRun.status != "paid"))}
-    out = {g: {"invoices": [], "totals": {}} for g in GROUPS}
-    by_group = defaultdict(list)
+    dups = duplicate_of(db, invs)
+    out = {g: {"invoices": [], "totals": {}} for g in (*GROUPS, "credits")}
+    counted = defaultdict(list)
     for i in invs:
-        g = group_for(i.due_date, today)
-        by_group[g].append(i)
+        g = "credits" if is_credit(i) else group_for(i.due_date, today)
         run = runs.get(i.payment_run_id)
+        dup = dups.get(i.id)
+        if not dup:
+            counted[g].append(i)
         out[g]["invoices"].append({**inv_summary(i), "due_date": str(i.due_date) if i.due_date else None,
                                    "days": (i.due_date - today).days if i.due_date else None,
-                                   "run": {"id": str(run.id), "name": run.name} if run else None})
-    for g in GROUPS:
-        out[g]["totals"] = _totals(by_group[g])
+                                   "run": {"id": str(run.id), "name": run.name} if run else None,
+                                   "duplicate_of": dup, "credit": g == "credits"})
+    for g in out:
+        out[g]["totals"] = _totals(counted[g])
+    # what is owed once the open credit notes are taken off
+    out["net"] = _totals([i for g in out if g != "net" for i in counted[g]])
+    out["duplicates_left_out"] = len(dups)
     return {"today": str(today), **out}
 
 

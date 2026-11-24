@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
+from app.api.routers.payruns import payables
 from app.db.models import Document, Invoice, LlmCall
 from app.db.session import get_db
 
@@ -34,6 +35,8 @@ def summary(db: Session = Depends(get_db)):
         "needs_review": invs.get("needs_review", 0), "ledger_rows": ledger_rows, "po_rows": po_rows,
         "approved_unpaid": db.scalar(select(func.count()).select_from(Invoice).where(
             Invoice.status == "approved", Invoice.payment_batch_id.is_(None))),
+        # the same count the Overdue group of What is due shows (duplicates and credit notes left out)
+        "overdue": sum(1 for i in payables(None, db)["overdue"]["invoices"] if not i["duplicate_of"]),
         "page_timing_ms": {r.source: {"n": r.n, "p50": r.p50, "p95": r.p95} for r in page},
         "llm": {"calls": llm[0], "cost_usd": round(float(llm[1]), 5), "tokens": int(llm[2])},
     }

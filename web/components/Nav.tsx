@@ -9,7 +9,9 @@ import Mark from "@/components/Wordmark";
 import { useLang } from "@/lib/i18n";
 import { isDark, setSession, toggleTheme, type Session } from "@/lib/session";
 
-type Item = { href: string; label: [string, string]; count?: "review" | "unpaid" | "mentions"; admin?: boolean };
+type Item = { href: string; label: [string, string]; count?: "review" | "overdue" | "mentions"; admin?: boolean };
+// what each badge counts, said in words for screen readers and on hover
+const COUNT_WORD: Record<string, [string, string]> = { review: ["waiting for review", "রিভিউয়ের অপেক্ষায়"], overdue: ["overdue", "মেয়াদ পেরিয়েছে"] };
 const GROUPS: { label: [string, string]; links: Item[] }[] = [
   { label: ["Files", "ফাইল"], links: [
     { href: "/", label: ["Inbox", "ইনবক্স"] },
@@ -17,7 +19,7 @@ const GROUPS: { label: [string, string]; links: Item[] }[] = [
   ] },
   { label: ["Daily work", "রোজকার কাজ"], links: [
     { href: "/review", label: ["To review", "রিভিউ বাকি"], count: "review" },
-    { href: "/due", label: ["What is due", "কী বাকি"], count: "unpaid" },
+    { href: "/due", label: ["What is due", "কী বাকি"], count: "overdue" },
     { href: "/payments", label: ["Payment runs", "পেমেন্ট রান"] },
     { href: "/suppliers", label: ["Suppliers", "সরবরাহকারী"] },
     { href: "/search", label: ["Search", "খুঁজুন"] },
@@ -45,7 +47,7 @@ function Links({ session, onPick }: { session: Session; onPick?: () => void }) {
   const path = usePathname();
   const on = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
   const m = useQuery({ queryKey: ["metrics"], queryFn: () => api<any>("/metrics/summary"), refetchInterval: 15000 });
-  const counts: Record<string, number | undefined> = { review: m.data?.needs_review, unpaid: m.data?.approved_unpaid };
+  const counts: Record<string, number | undefined> = { review: m.data?.needs_review, overdue: m.data?.overdue };
   const { t } = useLang();
   return (
     <nav aria-label={t("Main", "প্রধান")}>
@@ -62,7 +64,12 @@ function Links({ session, onPick }: { session: Session; onPick?: () => void }) {
                     className={clsx("flex h-9 items-center rounded-l-[4px] pr-4 pl-3 text-[15px] no-underline transition-colors max-lg:h-11 lg:-mr-px",
                       active ? "tab-on font-semibold text-ink" : "text-ink2 hover:bg-folder/60 hover:text-ink")}>
                     {t(l.label[0], l.label[1])}
-                    {n ? <span className={clsx("num ml-auto text-xs", l.count === "review" ? "font-semibold text-review" : "text-muted")}>{n}</span> : null}
+                    {n && l.count ? (
+                      <span className={clsx("num ml-auto text-xs font-semibold", l.count === "review" ? "text-review" : "text-failed")}
+                        title={`${n} ${t(COUNT_WORD[l.count][0], COUNT_WORD[l.count][1])}`}>
+                        {n}<span className="sr-only"> {t(COUNT_WORD[l.count][0], COUNT_WORD[l.count][1])}</span>
+                      </span>
+                    ) : null}
                   </Link>
                 </li>
               );

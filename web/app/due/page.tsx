@@ -9,15 +9,18 @@ import { api } from "@/lib/api";
 import { bnNum, useLang } from "@/lib/i18n";
 
 type Row = { id: string; supplier_name: string | null; invoice_number: string | null; total: string | null; currency: string | null;
-  status: string; due_date: string | null; days: number | null; run: { id: string; name: string } | null };
+  status: string; due_date: string | null; days: number | null; run: { id: string; name: string } | null;
+  duplicate_of?: { id: string; invoice_number: string | null } | null; credit?: boolean };
 type Group = { invoices: Row[]; totals: Record<string, string> };
-type Payables = { today: string; overdue: Group; this_week: Group; later: Group; no_due_date: Group };
+type Payables = { today: string; overdue: Group; this_week: Group; later: Group; no_due_date: Group; credits: Group;
+  net: Record<string, string>; duplicates_left_out: number };
 
 const GROUPS = [
   { key: "overdue", label: ["Overdue", "মেয়াদ পেরিয়েছে"], ink: "text-failed" },
   { key: "this_week", label: ["Due in the next seven days", "আগামী সাত দিনে শেষ তারিখ"], ink: "text-review" },
   { key: "later", label: ["Due later", "পরে শেষ তারিখ"], ink: "text-ink" },
   { key: "no_due_date", label: ["No due date printed", "শেষ তারিখ ছাপা নেই"], ink: "text-ink2" },
+  { key: "credits", label: ["Credit notes", "ক্রেডিট নোট"], ink: "text-ink2" },
 ] as const;
 
 const plus = (d: number) => {
@@ -28,7 +31,8 @@ const plus = (d: number) => {
 
 function When({ r }: { r: Row }) {
   const { t, lang } = useLang();
-  if (r.days == null) return <span className="text-muted">-</span>;
+  // a credit note is not paid, so it cannot be late
+  if (r.days == null || r.credit) return <span className="text-muted">-</span>;
   const n = Math.abs(r.days);
   if (r.days < 0) return <span className="text-failed">{t(`${n} ${n === 1 ? "day" : "days"} late`, `${bnNum(n, lang)} দিন দেরি`)}</span>;
   if (r.days === 0) return <span className="text-review">{t("today", "আজ")}</span>;
@@ -76,28 +80,57 @@ export default function Due() {
             {GROUPS.map((g) => (
               <tr key={g.key}>
                 <td><a href={`#${g.key}`} className={clsx("font-medium no-underline hover:underline", g.ink)}>{t(g.label[0], g.label[1])}</a></td>
-                <td className="r num">{bnNum(d[g.key].invoices.length, lang)}</td>
+                <td className="r num">{bnNum(d[g.key].invoices.filter((r) => !r.duplicate_of).length, lang)}</td>
                 <td className="r">{Object.keys(d[g.key].totals).length ? Object.entries(d[g.key].totals).map(([c, v]) => <div key={c}><Money v={v} ccy={c} /></div>) : <span className="text-muted">-</span>}</td>
               </tr>
             ))}
           </tbody>
+          <tfoot>
+            <tr className="border-t-2 border-double border-ink">
+              <td className="font-semibold">{t("Owed after credit notes", "ক্রেডিট নোট বাদে পাওনা")}</td>
+              <td />
+              <td className="r font-semibold">{Object.keys(d.net || {}).length ? Object.entries(d.net).map(([c, v]) => <div key={c}><Money v={v} ccy={c} /></div>) : <span className="text-muted">-</span>}</td>
+            </tr>
+          </tfoot>
         </table>
+        {d.duplicates_left_out > 0 && (
+          <p className="border-t border-rule px-3 py-2 text-[13px] text-review">
+            {t(`${d.duplicates_left_out} possible ${d.duplicates_left_out === 1 ? "copy" : "copies"} of another invoice left out of these totals`, `${bnNum(d.duplicates_left_out, lang)}টি সম্ভাব্য কপি এই মোটে ধরা হয়নি`)}
+          </p>
+        )}
       </Sheet>
 
+      {/* the run being planned sits above the lists, never over a row */}
+      {picked.size > 0 && (
+        <div className="mb-6 flex flex-wrap items-center gap-3 rounded-[4px] border border-cobalt/40 bg-sheet px-4 py-3">
+          <span className="text-sm font-medium">{t(`${picked.size} chosen`, `${bnNum(picked.size, lang)}টি বাছা`)}</span>
+          <label className="flex items-center gap-2 text-sm text-ink2">{t("Pay on", "পরিশোধের তারিখ")}
+            <input type="date" value={when} min={plus(0)} onChange={(e) => setWhen(e.target.value)} className={inputCls} />
+          </label>
+          <Button onClick={plan} pending={busy}>{t("Plan the payment run", "পেমেন্ট রান পরিকল্পনা করুন")}</Button>
+          <button type="button" className="text-sm text-cobalt underline-offset-4 hover:underline" onClick={() => setPicked(new Set())}>{t("Clear", "মুছুন")}</button>
+          {err && <p className="w-full text-sm text-failed" role="alert">{err}</p>}
+        </div>
+      )}
       {all.length === 0 ? <p className="text-sm text-ink2">{t("Nothing is unpaid.", "কিছুই অপরিশোধিত নেই।")}</p> : GROUPS.map((g) => d[g.key].invoices.length > 0 && (
-        <Sheet key={g.key} id={g.key} className="mb-8" tab={<span className={g.ink}>{t(g.label[0], g.label[1])}</span>} meta={bnNum(d[g.key].invoices.length, lang)}>
+        <Sheet key={g.key} id={g.key} className="mb-8" tab={<span className={g.ink}>{t(g.label[0], g.label[1])}</span>} meta={bnNum(d[g.key].invoices.filter((r) => !r.duplicate_of).length, lang)}>
           <div className="overflow-x-auto">
             <table className="tbl min-w-[40rem] text-sm">
               <thead><tr><th className="w-10"><span className="sr-only">{t("Choose", "বাছুন")}</span></th><th>{t("Supplier", "সরবরাহকারী")}</th><th>{t("Due", "শেষ তারিখ")}</th><th className="r">{t("Total", "মোট")}</th><th>{t("Status", "অবস্থা")}</th></tr></thead>
               <tbody>
                 {d[g.key].invoices.map((r) => {
-                  const can = r.status === "approved" && !r.run;
+                  const can = r.status === "approved" && !r.run && !r.duplicate_of && g.key !== "credits";
                   return (
                     <tr key={r.id}>
                       <td>{can && <input type="checkbox" checked={picked.has(r.id)} onChange={() => toggle(r.id)} aria-label={t(`Add ${r.supplier_name} to the run`, `${r.supplier_name} রানে যোগ করুন`)} />}</td>
                       <td>
                         <Link href={`/invoices/${r.id}`} className="font-medium text-ink underline-offset-4 hover:text-cobalt hover:underline">{r.supplier_name || t("Unknown supplier", "অজানা সরবরাহকারী")}</Link>
                         <span className="num ml-2 text-xs text-muted">{r.invoice_number}</span>
+                        {r.duplicate_of && (
+                          <Link href={`/compare?left=${r.id}&right=${r.duplicate_of.id}`} className="mt-0.5 block text-[13px] text-review underline-offset-4 hover:underline">
+                            {t("Possible copy of", "সম্ভাব্য কপি:")} <span className="num">{r.duplicate_of.invoice_number || t("another invoice", "অন্য ইনভয়েস")}</span>{t(", not counted", ", মোটে ধরা হয়নি")}
+                          </Link>
+                        )}
                       </td>
                       <td className="whitespace-nowrap"><span className="num text-[13px]">{r.due_date || ""}</span> <span className="text-[13px]"><When r={r} /></span></td>
                       <td className="r"><Money v={r.total} ccy={r.currency} /></td>
@@ -111,17 +144,6 @@ export default function Due() {
         </Sheet>
       ))}
 
-      {picked.size > 0 && (
-        <div className="sticky bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-[4px] border border-rule bg-sheet px-4 py-3 shadow-[0_8px_24px_rgba(36,33,28,0.12)]">
-          <span className="text-sm font-medium">{t(`${picked.size} chosen`, `${bnNum(picked.size, lang)}টি বাছা`)}</span>
-          <label className="flex items-center gap-2 text-sm text-ink2">{t("Pay on", "পরিশোধের তারিখ")}
-            <input type="date" value={when} min={plus(0)} onChange={(e) => setWhen(e.target.value)} className={inputCls} />
-          </label>
-          <Button onClick={plan} pending={busy}>{t("Plan the payment run", "পেমেন্ট রান পরিকল্পনা করুন")}</Button>
-          <button type="button" className="text-sm text-cobalt underline-offset-4 hover:underline" onClick={() => setPicked(new Set())}>{t("Clear", "মুছুন")}</button>
-          {err && <p className="w-full text-sm text-failed" role="alert">{err}</p>}
-        </div>
-      )}
     </>
   );
 }
