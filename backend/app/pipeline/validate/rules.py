@@ -54,6 +54,11 @@ def check(inv: dict, meta: dict, items: list[dict], tax_lines: list[dict], flags
 
     for i, it in enumerate(items):
         q, p, a = (_d(it.get(k)) for k in ("quantity", "unit_price", "amount"))
+        if q is None and p is not None and a is not None and abs(a - p) > tol(a, t["line_math_abs"], t["line_math_pct"]):
+            # a price and an amount that differ mean a quantity was printed; it must not vanish silently
+            out.append(F("LINE_QTY_MISSING", "warning", f"line_items[{i}].quantity",
+                         f"Line {i + 1}: no quantity was read, but the amount is not the unit price.", actual=a))
+            continue
         if q is None or p is None or a is None:
             continue
         exp = (q * p).quantize(Decimal("0.01"))

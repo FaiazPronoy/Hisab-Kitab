@@ -8,6 +8,8 @@ from app.pipeline.extract.schema import ColumnMapOut, Field_, InvoiceOut, SameIn
 
 LINE = re.compile(r"^\[([A-Z]\d+:[A-Z0-9]+)\] (.*)$", re.M)
 AMOUNT = r"[-(]?\s*(?:[A-Z]{3}\s*)?[$€£৳₹]?\s*\d[\d.,' ]*\d(?:\s*[A-Z]{3})?\)?"
+# a table cell may hold a one-digit quantity such as "5", which AMOUNT (two digits or more) misses
+CELL_NUMBER = rf"{AMOUNT}|\d"
 
 LABELS = {
     "invoice_number": r"(?:tax\s+)?invoice\s*(?:no\.?|number|#|num)|inv\s*(?:no\.?|#)|receipt\s*(?:no\.?|#)|credit\s+note\s*(?:no\.?|#)|bill\s*no\.?|challan\s*(?:no\.?|number|#)",
@@ -120,7 +122,7 @@ def parse_invoice(doc: str) -> InvoiceOut:
         if in_table:
             if re.match(r"\s*(sub[\s-]?total|total|tax|vat)", text, re.I):
                 break
-            nums = [s for s in segs if re.fullmatch(AMOUNT, s)]
+            nums = [s for s in segs if re.fullmatch(CELL_NUMBER, s)]
             if len(segs) >= 3 and len(nums) >= 2:
                 desc = segs[0] if not re.fullmatch(AMOUNT, segs[0]) else None
                 vals = nums[-3:] if len(nums) >= 3 else [None] + nums[-2:]
