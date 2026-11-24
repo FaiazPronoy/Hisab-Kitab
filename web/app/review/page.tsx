@@ -45,6 +45,14 @@ export default function ReviewQueue() {
           {result.skipped.length > 0 && <ul className="mt-1 text-ink2">{result.skipped.map((x) => <li key={x.id}><span className="font-medium text-ink">{name(x.id)}</span>: {x.reason}</li>)}</ul>}
         </div>
       )}
+      {/* the chosen invoices are approved from above the list, never over a row */}
+      {picked.size > 0 && (
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-[4px] border border-cobalt/40 bg-sheet px-4 py-3">
+          <span className="text-sm font-medium">{t(`${picked.size} chosen`, `${bnNum(picked.size, lang)}টি বাছা`)}</span>
+          <Button onClick={approveChosen} pending={busy}>{t("Approve the chosen invoices", "বাছা ইনভয়েস অনুমোদন করুন")}</Button>
+          <span className="text-[13px] text-ink2">{t("Each one is checked against your limit and the four-eyes rule.", "প্রতিটি আপনার সীমা আর চার-চোখ নিয়মে যাচাই হয়।")}</span>
+        </div>
+      )}
       {q.isLoading ? <Loading rows={6} /> : q.isError ? <ErrorNote retry={() => q.refetch()}>{t("Could not load the list.", "তালিকা লোড হয়নি।")}</ErrorNote>
         : !rows.length ? <Sheet><Empty>{t("Nothing waits for review. Every invoice passed its checks or was approved.", "রিভিউর অপেক্ষায় কিছু নেই। সব ইনভয়েস যাচাই পাস করেছে বা অনুমোদিত।")}</Empty></Sheet> : (
         <Sheet tab={t(`${rows.length} ${rows.length === 1 ? "invoice" : "invoices"} waiting`, `${bnNum(rows.length, lang)}টি ইনভয়েস অপেক্ষায়`)}>
@@ -77,13 +85,6 @@ export default function ReviewQueue() {
             ))}
           </ul>
         </Sheet>
-      )}
-      {picked.size > 0 && (
-        <div className="sticky bottom-3 z-10 mt-4 flex flex-wrap items-center gap-3 rounded-[4px] border border-rule bg-sheet px-4 py-3 shadow-[0_8px_24px_rgba(36,33,28,0.12)]">
-          <span className="text-sm font-medium">{t(`${picked.size} chosen`, `${bnNum(picked.size, lang)}টি বাছা`)}</span>
-          <Button onClick={approveChosen} pending={busy}>{t("Approve the chosen invoices", "বাছা ইনভয়েস অনুমোদন করুন")}</Button>
-          <span className="text-[13px] text-ink2">{t("Each one is checked against your limit and the four-eyes rule.", "প্রতিটি আপনার সীমা আর চার-চোখ নিয়মে যাচাই হয়।")}</span>
-        </div>
       )}
     </>
   );

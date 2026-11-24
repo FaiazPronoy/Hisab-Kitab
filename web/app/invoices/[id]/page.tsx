@@ -193,7 +193,14 @@ export default function Workstation({ params }: { params: Promise<{ id: string }
         </section>
 
         <section aria-label={t("Values read", "পড়া মান")} className="min-w-0 space-y-4">
-          {inv.payment_batch_id && <Note>{t("This invoice is in a payment file, so it can no longer be changed.", "ইনভয়েসটি পেমেন্ট ফাইলে আছে, তাই আর বদলানো যাবে না।")}</Note>}
+          {/* the actions sit above the values, never floating over them, at every width */}
+          <div className="flex flex-wrap items-center gap-3 rounded-[4px] border border-rule bg-sheet px-4 py-3">
+            <Button onClick={save} disabled={!dirty || !!saving} pending={saving === "save"} title="Ctrl + S">{t("Save changes", "পরিবর্তন সংরক্ষণ")}</Button>
+            <Button variant="secondary" onClick={approve} disabled={dirty || !!saving || inv.status === "approved"} pending={saving === "approve"} title="Ctrl + Enter">{t("Approve", "অনুমোদন")}</Button>
+            <span className="hidden text-xs text-muted xl:inline">{t("Ctrl + S saves, Ctrl + Enter approves", "Ctrl + S সংরক্ষণ, Ctrl + Enter অনুমোদন")}</span>
+            {msg && <span className={clsx("w-full text-sm sm:w-auto", msg.bad ? "text-failed" : "text-ink2")} role="status">{msg.text}</span>}
+          </div>
+          {inv.payment_batch_id &&<Note>{t("This invoice is in a payment file, so it can no longer be changed.", "ইনভয়েসটি পেমেন্ট ফাইলে আছে, তাই আর বদলানো যাবে না।")}</Note>}
           {inv.approved_by && inv.status === "approved" && <Note tone="good">{t("Approved by", "অনুমোদন করেছেন")} {inv.approved_by}{inv.approved_at ? `, ${new Date(inv.approved_at).toLocaleString()}` : ""}.</Note>}
           {inv.document_role === "ledger" && <Note>{t("A row of a payment ledger. It is only used to match payments, never approved.", "পেমেন্ট লেজারের একটি সারি। শুধু পেমেন্ট মেলাতে লাগে, অনুমোদন হয় না।")}</Note>}
           {inv.document_role === "purchase_orders" && <Note>{t("A purchase order. Invoices that cite it are checked against its supplier and amount.", "একটি ক্রয় আদেশ। যে ইনভয়েস এটা উল্লেখ করে, তার সরবরাহকারী আর টাকা এর সাথে মেলানো হয়।")}</Note>}
@@ -298,13 +305,6 @@ export default function Workstation({ params }: { params: Promise<{ id: string }
               </div>
             )}
           </Sheet>
-
-          <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center gap-3 border-t border-rule bg-folder px-4 py-3 sm:bottom-3 sm:mx-0 sm:rounded-[4px] sm:border sm:bg-sheet">
-            <Button onClick={save} disabled={!dirty || !!saving} pending={saving === "save"} title="Ctrl + S">{t("Save changes", "পরিবর্তন সংরক্ষণ")}</Button>
-            <Button variant="secondary" onClick={approve} disabled={dirty || !!saving || inv.status === "approved"} pending={saving === "approve"} title="Ctrl + Enter">{t("Approve", "অনুমোদন")}</Button>
-            <span className="hidden text-xs text-muted xl:inline">{t("Ctrl + S saves, Ctrl + Enter approves", "Ctrl + S সংরক্ষণ, Ctrl + Enter অনুমোদন")}</span>
-            {msg && <span className={clsx("w-full text-sm sm:w-auto", msg.bad ? "text-failed" : "text-ink2")} role="status">{msg.text}</span>}
-          </div>
 
           <Notes invoiceId={id} />
 
