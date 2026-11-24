@@ -130,9 +130,21 @@ def draw(c: canvas.Canvas, inv: dict, bn_font: str | None):
         return ("৳" + num(lakh(v))) if bangla else (f"Tk {lakh(v)}" if kind == "tk" else lakh(v))
 
     def text(x, y, s, size=10, bold=False, right=False, digits=False):
-        font = bn_font if (digits and bangla and bn_font) else ("Helvetica-Bold" if bold else "Helvetica")
-        c.setFont(font, size)
-        (c.drawRightString if right else c.drawString)(x, y, s)
+        latin = "Helvetica-Bold" if bold else "Helvetica"
+        if not (digits and bangla and bn_font):
+            c.setFont(latin, size)
+            (c.drawRightString if right else c.drawString)(x, y, s)
+            return
+        # a printed label such as "Date:" stays in a Latin font; only the Bangla
+        # part uses the Bengali font, which may have no Latin letters at all
+        cut = next((i for i, ch in enumerate(s) if not ch.isascii()), len(s))
+        head, tail = s[:cut], s[cut:]
+        head_w = c.stringWidth(head, latin, size)
+        x0 = x - head_w - c.stringWidth(tail, bn_font, size) if right else x
+        c.setFont(latin, size)
+        c.drawString(x0, y, head)
+        c.setFont(bn_font, size)
+        c.drawString(x0 + head_w, y, tail)
 
     def dmy(iso):
         d = date.fromisoformat(iso)
