@@ -19,6 +19,7 @@ venv/
 node_modules/
 web/.next/
 web/out/
+web/.test-build/
 *.tsbuildinfo
 next-env.d.ts
 

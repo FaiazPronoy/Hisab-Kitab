@@ -1,6 +1,7 @@
 import clsx from "clsx";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { statusLabel, useLang } from "@/lib/i18n";
+import { formatMoney } from "@/lib/money";
 
 type Variant = "primary" | "secondary" | "quiet" | "danger";
 
@@ -171,12 +172,16 @@ export function SectionTitle({ children, right }: { children: ReactNode; right?:
   );
 }
 
-/** money with its currency, figures in mono */
+/** money with its currency, figures in mono; lakh grouping for taka; a negative amount in brackets and the failed ink */
 export function Money({ v, ccy, className }: { v: string | number | null | undefined; ccy?: string | null; className?: string }) {
   if (v == null || v === "") return <span className={clsx("text-muted", className)}>-</span>;
-  const n = Number(v);
-  const shown = Number.isFinite(n) ? n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : String(v);
-  return <span className={clsx("num whitespace-nowrap", className)}>{shown}{ccy ? <span className="ml-1 text-xs text-muted">{ccy}</span> : null}</span>;
+  const f = formatMoney(String(v), ccy);
+  return (
+    <span className={clsx("num whitespace-nowrap", f.negative && "text-failed", className)}>
+      {f.negative ? `(${f.text})` : f.text}
+      {ccy ? <span className="ml-1 text-xs text-muted">{ccy}</span> : null}
+    </span>
+  );
 }
 
 export const inputCls = "h-9 rounded-[2px] border border-control bg-sheet px-3 text-sm text-ink placeholder:text-muted hover:border-ink2 focus:border-cobalt focus:outline-none focus:ring-2 focus:ring-cobalt/20 max-sm:h-11";

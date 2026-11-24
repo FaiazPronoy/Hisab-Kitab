@@ -8,6 +8,7 @@ import { api, imageUrl, type Field, type Finding } from "@/lib/api";
 import { Button, Confidence, Empty, ErrorNote, Loading, Money, Note, Sheet, Status, linkCls } from "@/components/ui";
 import { errorText, fieldLabel, ruleText, statusLabel, useLang } from "@/lib/i18n";
 import Notes from "@/components/Notes";
+import { moneyText } from "@/lib/money";
 
 const ORDER = ["invoice_number", "invoice_date", "due_date", "supplier_name", "customer_name", "po_number",
   "currency", "subtotal", "discount", "shipping", "tax", "total"];
@@ -41,6 +42,8 @@ export default function Workstation({ params }: { params: Promise<{ id: string }
   const [findings, setFindings] = useState<Finding[] | null>(null);
   const [saving, setSaving] = useState<"save" | "approve" | null>(null);
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
+  // the money field being typed in shows its raw value; every other one is grouped like the page
+  const [typing, setTyping] = useState<string | null>(null);
 
   useEffect(() => { if (inv && page == null) setPage(inv.page_start || 1); }, [inv, page]);
   useEffect(() => { setEdits({}); setFindings(null); setFocus(null); setPage(null); setMsg(null); }, [id]);
@@ -246,12 +249,14 @@ export default function Workstation({ params }: { params: Promise<{ id: string }
             {ORDER.map((k) => {
               const f = fields[k];
               if (!f) return null;
-              const val = edits[k] ?? f.value ?? "";
+              const raw = edits[k] ?? f.value ?? "";
+              const val = MONEY.includes(k) && typing !== k && raw ? moneyText(raw, inv.currency) : raw;
               return row(k, <>
                 <label htmlFor={`f-${k}`} className="text-[13px] text-ink2 sm:pt-2">{label(k)}</label>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <input id={`f-${k}`} value={val} onFocus={() => pick(k, f)} onChange={(e) => setEdits({ ...edits, [k]: e.target.value })}
+                    <input id={`f-${k}`} value={val} onFocus={() => { setTyping(k); pick(k, f); }} onBlur={() => setTyping(null)}
+                      onChange={(e) => setEdits({ ...edits, [k]: e.target.value })}
                       placeholder={f.null_reason ? t("Not on the page", "পাতায় নেই") : ""} spellCheck={false} autoComplete="off" inputMode={MONEY.includes(k) ? "decimal" : undefined}
                       className={clsx(fieldInput, MONEY.includes(k) && "num text-right placeholder:font-sans", edited(k))} />
                     <Confidence c={f.confidence} reason={f.value ? null : f.null_reason} source={f.source} />
@@ -272,10 +277,13 @@ export default function Workstation({ params }: { params: Promise<{ id: string }
                       <tr key={i} className={clsx(focus === `line_items[${i}]` && "[&>td]:bg-cobalt-wash")}>
                         {(["description", "quantity", "unit_price", "amount"] as const).map((c) => {
                           const key = `line_items[${li.idx}].${c}`;
+                          const cellRaw = edits[key] ?? li[c] ?? "";
+                          const isMoney = c === "unit_price" || c === "amount";
                           return (
                             <td key={c} className="!px-1.5 !py-1">
-                              <input aria-label={t(`${c.replace("_", " ")} on line ${i + 1}`, `লাইন ${i + 1}: ${c.replace("_", " ")}`)} value={edits[key] ?? li[c] ?? ""}
-                                onFocus={() => pick(`line_items[${i}]`, li.evidence)}
+                              <input aria-label={t(`${c.replace("_", " ")} on line ${i + 1}`, `লাইন ${i + 1}: ${c.replace("_", " ")}`)}
+                                value={isMoney && typing !== key && cellRaw ? moneyText(cellRaw, inv.currency) : cellRaw}
+                                onFocus={() => { setTyping(key); pick(`line_items[${i}]`, li.evidence); }} onBlur={() => setTyping(null)}
                                 onChange={(e) => setEdits({ ...edits, [key]: e.target.value })}
                                 className={clsx("h-8 w-full rounded-[2px] border bg-transparent px-1.5 focus:border-cobalt focus:outline-none", c !== "description" && "num text-right",
                                   !li.evidence?.verified && "text-review",
