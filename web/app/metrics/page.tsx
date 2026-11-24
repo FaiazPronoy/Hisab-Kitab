@@ -15,6 +15,9 @@ const OUTCOME = [
   { key: "needs_review", fill: "var(--color-review)", label: ["Waiting for a reviewer", "রিভিউয়ারের অপেক্ষায়"] },
 ];
 const pct = (n: number, d: number) => (d ? `${Math.round((n / d) * 100)}%` : "0%");
+/** pages are timed in whole milliseconds, so 0 means the step took less than one */
+const ms = (v: number, t: (en: string, bn: string) => string) =>
+  v < 1 ? t("under 1 ms", "১ ms-এর কম") : `${Math.round(v).toLocaleString()} ms`;
 
 export default function Metrics() {
   const { t, lang } = useLang();
@@ -73,8 +76,8 @@ export default function Metrics() {
                     <tr key={k}>
                       <td>{READ_BY[k] ? t(READ_BY[k][0], READ_BY[k][1]) : k.replaceAll("_", " ")}</td>
                       <td className="r num">{v.n}</td>
-                      <td className="r num whitespace-nowrap">{Math.round(v.p50).toLocaleString()} ms</td>
-                      <td className="r num whitespace-nowrap">{Math.round(v.p95).toLocaleString()} ms</td>
+                      <td className="r num whitespace-nowrap">{ms(v.p50, t)}</td>
+                      <td className="r num whitespace-nowrap">{ms(v.p95, t)}</td>
                     </tr>
                   ))}
                 </tbody>
