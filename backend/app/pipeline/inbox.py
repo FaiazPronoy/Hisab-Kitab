@@ -76,9 +76,14 @@ def _move(p: Path, root: Path, where: str, note: str | None = None):
 
 
 def scan_folder(db, root: str | None = None, now: float | None = None) -> dict:
-    root_path = Path(root or get_settings().inbox_dir)
     counts = {"imported": 0, "rejected": 0, "duplicates": 0}
-    if not str(root_path) or not root_path.is_dir():
+    raw = (root or get_settings().inbox_dir or "").strip()
+    # an unset folder must mean "no inbox": Path("") is the working directory,
+    # and scanning that would move the app's own files into failed/
+    if not raw:
+        return counts
+    root_path = Path(raw)
+    if not root_path.is_dir():
         return counts
     now = now or time.time()
     for p, sender in list(_files(root_path)):
