@@ -43,6 +43,8 @@ FONT_PATHS = [
     "/usr/share/fonts/truetype/noto/NotoSansBengali-Regular.ttf",
     "/usr/share/fonts/truetype/lohit-bengali/Lohit-Bengali.ttf",
     "/usr/share/fonts/truetype/fonts-beng-extra/MuktiNarrow.ttf",
+    # the name fonts-beng-extra 3.6 (the Docker image) actually ships
+    "/usr/share/fonts/truetype/fonts-beng-extra/Mukti.ttf",
     "C:/Windows/Fonts/Nirmala.ttc",
     "C:/Windows/Fonts/vrinda.ttf",
 ]
