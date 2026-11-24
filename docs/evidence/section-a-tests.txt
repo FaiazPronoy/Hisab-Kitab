@@ -1,0 +1,4 @@
+All checks passed!
+ruff exit 0
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+243 passed, 1 warning in 365.42s (0:06:05)

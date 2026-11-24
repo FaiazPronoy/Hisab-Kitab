@@ -1,0 +1,6 @@
+E       AssertionError: assert {'imported': ...uplicates': 0} == {'imported': ...uplicates': 0}
+E         
+E         Omitting 2 identical items, use -vv to show
+E         Differing items:
+E         {'rejected': 1} != {'rejected': 0}
+E         Use -v to get more diff

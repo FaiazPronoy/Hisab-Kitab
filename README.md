@@ -61,6 +61,7 @@ Every extracted value points to the line it came from on the page. If the system
 
 **Knowing what is due and paying it**
 - What is due: every unpaid invoice as overdue, due in the next seven days, due later or with no due date, with totals per currency
+- Credit notes are listed apart and taken off what is owed; an invoice read twice (a PDF and a register row, or a flagged duplicate) is shown once in the totals, with a link to the copy
 - Payment runs: approved invoices grouped for one payment date; an approver makes its ISO 20022 `pain.001` or CSV bank file, then marks the run paid
 - An invoice in a bank file is locked, so it cannot be changed or paid twice
 - Export approved and paid invoices to CSV or to Tally XML vouchers (purchase, payment and debit note), [field mapping here](docs/accounting-export.md)
@@ -122,7 +123,7 @@ More detail in [docs/architecture.md](docs/architecture.md) and [DECISIONS.md](D
 
 ## Results
 
-Measured with `make eval` on 180 generated invoices (126 in the scored test split), 45 simulated scans, 12 multi-invoice PDFs, a ledger with planted mismatches, six broken files, 30 invoices from six recurring suppliers, 40 real receipts from the public SROIE benchmark and 36 generated Bangladeshi invoices. Full tables in [EVALUATION.md](EVALUATION.md). The rule-parser column is from the run of 21 November 2026; the Gemini column is from the Gemini run of 12 November, on the same dataset, before the Bangladeshi changes.
+Measured with `make eval` on 180 generated invoices (126 in the scored test split), 45 simulated scans, 12 multi-invoice PDFs, a ledger with planted mismatches, six broken files, 30 invoices from six recurring suppliers, 40 real receipts from the public SROIE benchmark and 36 generated Bangladeshi invoices. Full tables in [EVALUATION.md](EVALUATION.md). The rule-parser column is from the run of 24 November 2026; the Gemini column is from the Gemini run of 12 November, on the same dataset, before the Bangladeshi changes.
 
 | Metric | Offline rule parser | Gemini 3.5 Flash-Lite |
 |---|---|---|
@@ -164,6 +165,7 @@ Large files, one worker with two processes:
 |---|---|---|
 | REQ_MISSING, OPT_MISSING | number, date, supplier, total and currency; customer, subtotal and tax | |
 | LINE_MATH | quantity x unit price = amount | max(0.02, 0.05%), error above 1% |
+| LINE_QTY_MISSING | a line has a price and an amount that differ but no quantity was read | same as LINE_MATH |
 | SUBTOTAL_SUM | line amounts add up to the subtotal | max(0.02, 0.01 per line) |
 | TOTAL_MATH | subtotal - discount + shipping + tax = total | max(0.05, 0.01 per line) |
 | TAX_LINES, TAX_RATE | tax lines add up, the rate is plausible | 0.02 |
@@ -251,7 +253,7 @@ Copy `.env.example` to `.env`. The `.env` file is never committed.
 | `SUPPLIER_MEMORY` | learn labels from corrections (default `true`) |
 | `PAYER_NAME`, `PAYER_IBAN`, `PAYER_BIC` | the paying company written into `pain.001` files |
 | `TALLY_COMPANY`, `TALLY_CURRENCY`, `TALLY_PURCHASE_LEDGER`, `TALLY_VAT_LEDGER`, `TALLY_BANK_LEDGER` | the Tally company, its currency and the ledgers vouchers post to |
-| `INBOX_DIR` | watched folder; files dropped in (a subfolder per sender) are read every minute. `./inbox` in Docker |
+| `INBOX_DIR` | watched folder; files dropped in (a subfolder per sender) are read every minute. `/data/inbox` in Docker (the `./inbox` folder); left empty, nothing is scanned |
 | `IMAP_HOST`, `IMAP_USER`, `IMAP_PASSWORD`, `IMAP_FOLDER` | a mailbox whose unread attachments are read; off unless the first three are set |
 | `DEMO_USERS` | create the demo clerk and approver when nobody exists yet (default `true`) |
 
@@ -259,7 +261,7 @@ Copy `.env.example` to `.env`. The `.env` file is never committed.
 
 ## Tests
 
-- `make test` runs **232 tests** against a real PostgreSQL, with Celery tasks run inline
+- `make test` runs **243 tests** against a real PostgreSQL, with Celery tasks run inline
 - They cover file checks, OCR fallbacks, spreadsheet parsing, extraction and grounding, every validation rule at its tolerance, duplicates, reconciliation, the API, corrections and audit, reprocessing failed pages, recovery of stuck jobs and broken LLM answers
 - And the review side: sign-in and roles, the approval limit and four-eyes rule, supplier memory, changed bank details, ledger and invoice-list sheets, purchase order matching, and payment files checked against the pain.001 structure
 - And the product around it: Bangladeshi amounts, Bangla digits, BIN and Mushak 6.3 checks, supplier files, what is due, payment runs from plan to paid, Tally and CSV export that balances, notes with mentions, people and personal limits, the inbox folder and mailbox, and bulk approval under the same rules

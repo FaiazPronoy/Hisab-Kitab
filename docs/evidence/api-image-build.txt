@@ -1,0 +1,4 @@
+--- docker build of the api image (Dockerfile as committed, DEV=1), started 2026-11-24T11:02:26Z
+#16 naming to ghcr.io/faiazpronoy/hisab-kitab-api:latest
+#16 naming to ghcr.io/faiazpronoy/hisab-kitab-api:latest 0.1s done
+build exit 0 at 2026-11-24T11:16:47Z

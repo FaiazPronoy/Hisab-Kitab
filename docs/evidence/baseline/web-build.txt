@@ -1,0 +1,91 @@
+node v20.17.0, npm 10.8.3
+--- tsc
+tsc exit 0
+--- next build
+▲ Next.js 16.4.5 (Turbopack)
+✓ Running next.config.mjs took 629ms
+
+  Creating an optimized production build ...
+✓ Finished filesystem cache database compaction in 13.7s
+
+> Build error occurred
+Error: Turbopack build failed with 1 error:
+./app/globals.css
+Error: Error evaluating Node.js code
+Error: require() of ES Module D:\Course Content\Projects\Portfolio\Hisab-Kitab\web\node_modules\magic-string\dist\index.mjs not supported.
+Instead change the require of D:\Course Content\Projects\Portfolio\Hisab-Kitab\web\node_modules\magic-string\dist\index.mjs to a dynamic import() which is available in all CommonJS modules.
+    [at Object.<anonymous> (D:\Course Content\Projects\Portfolio\Hisab-Kitab\web\node_modules\@tailwindcss\node\dist\index.js:15:232)]
+
+Import trace:
+  Client Component Browser:
+    ./app/globals.css [Client Component Browser]
+    ./app/layout.tsx [Server Component]
+
+
+    at ignore-listed frames
+build exit 1
+--- host build fails: Node v20.17.0 cannot require() an ES module from @tailwindcss/node (needs a newer Node 20). Kept as an environment note; the build of record runs in Docker below.
+--- docker build of web/ (same as CI web job plus the image stage)
+2026-11-24T08:33:39Z
+#11 12.99   Creating an optimized production build ...
+#11 46.96 ✓ Compiled successfully in 34.0s
+#11 47.05   Running TypeScript ...
+#11 72.57   Finished TypeScript in 25.5s ...
+#11 72.58   Collecting page data using 7 workers ...
+#11 76.24   Generating static pages using 7 workers (0/16) ...
+#11 77.16   Generating static pages using 7 workers (4/16) 
+#11 77.17   Generating static pages using 7 workers (8/16) 
+#11 77.50   Generating static pages using 7 workers (12/16) 
+#11 77.50 ✓ Generating static pages using 7 workers (16/16) in 1259ms
+#11 77.52   Finalizing page optimization ...
+#11 83.77 
+#11 83.78 Route (app)
+#11 83.78 ┌ ○ /
+#11 83.78 ├ ○ /_not-found
+#11 83.78 ├ ○ /compare
+#11 83.78 ├ ○ /documents
+#11 83.78 ├ ƒ /documents/[id]
+#11 83.78 ├ ○ /due
+#11 83.78 ├ ○ /export
+#11 83.78 ├ ○ /icon.svg
+#11 83.78 ├ ƒ /invoices/[id]
+#11 83.78 ├ ○ /login
+#11 83.78 ├ ○ /metrics
+#11 83.78 ├ ○ /payments
+#11 83.78 ├ ○ /people
+#11 83.78 ├ ○ /reconcile
+#11 83.78 ├ ○ /review
+#11 83.78 ├ ○ /search
+#11 83.78 ├ ○ /suppliers
+#11 83.78 └ ƒ /suppliers/[key]
+#11 83.78 
+#11 83.78 
+#11 83.78 ○  (Static)   prerendered as static content
+#11 83.78 ƒ  (Dynamic)  server-rendered on demand
+#11 83.78 
+#11 DONE 84.7s
+
+#12 [stage-1 3/4] COPY --from=build /web/.next/standalone ./
+#12 DONE 8.1s
+
+#13 [stage-1 4/4] COPY --from=build /web/.next/static ./.next/static
+#13 DONE 1.5s
+
+#14 exporting to image
+#14 exporting layers
+#14 exporting layers 7.9s done
+#14 exporting manifest sha256:adbfd49d7fdccc28b88e5c544bb2dae349555d757a9d0cc98903389043a09902
+#14 exporting manifest sha256:adbfd49d7fdccc28b88e5c544bb2dae349555d757a9d0cc98903389043a09902 0.4s done
+#14 exporting config sha256:62127361bed95c72f2073c93a607bce78996b1f2665129989a914d492bd51a3e
+#14 exporting config sha256:62127361bed95c72f2073c93a607bce78996b1f2665129989a914d492bd51a3e 0.4s done
+#14 exporting attestation manifest sha256:acc14b82f1634752bfab198fc303e3ede1e204dfe9c8272ef3134380093e0fd2
+#14 exporting attestation manifest sha256:acc14b82f1634752bfab198fc303e3ede1e204dfe9c8272ef3134380093e0fd2 1.9s done
+#14 exporting manifest list sha256:f3532116594a25ff609be31c5368b4118b3805d20491f2a72e8ea92b6a1de065
+#14 exporting manifest list sha256:f3532116594a25ff609be31c5368b4118b3805d20491f2a72e8ea92b6a1de065 0.5s done
+#14 naming to docker.io/library/hisab-web-baseline:latest
+#14 naming to docker.io/library/hisab-web-baseline:latest 0.1s done
+#14 unpacking to docker.io/library/hisab-web-baseline:latest
+#14 unpacking to docker.io/library/hisab-web-baseline:latest 3.6s done
+#14 DONE 15.6s
+docker build exit 0
+2026-11-24T08:37:09Z

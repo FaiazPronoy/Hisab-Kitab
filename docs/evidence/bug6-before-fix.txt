@@ -1,0 +1,8 @@
+tests/unit/test_line_quantity.py:37: AssertionError
+>       assert [(i.quantity, i.unit_price, i.amount) for i in items] == [("5", "21,601.19", "1,08,005.95")]
+E       AssertionError: assert [(None, '21,6...1,08,005.95')] == [('5', '21,60...1,08,005.95')]
+tests/unit/test_line_quantity.py:43: AssertionError
+>       assert "LINE_QTY_MISSING" in _codes(items)
+E       AssertionError: assert 'LINE_QTY_MISSING' in ['REQ_MISSING', 'REQ_MISSING', 'OPT_MISSING', 'OPT_MISSING', 'OPT_MISSING']
+tests/unit/test_line_quantity.py:56: AssertionError
+3 failed, 1 passed in 1.47s

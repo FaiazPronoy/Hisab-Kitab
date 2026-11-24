@@ -1,0 +1,5 @@
+overdue {'AUD': '12011.27', 'EUR': '18321.96', 'GBP': '2750.66', 'USD': '78720.30'} [('TX/38619', False), ('INV69574', False), ('INV69574', True), ('INV-9317', False), ('TX/90256', False), ('INV-36572', False), ('56200', False), ('56200-B', True)]
+no_due_date {'GBP': '13211.08'} [('INV54469', False), ('TX/38619', True), ('INV-36572', True)]
+credits {'GBP': '-3265.75'} [('CN-29941', False), ('CN-29941', True)]
+net {'AUD': '12011.27', 'EUR': '18321.96', 'GBP': '12695.99', 'USD': '78720.30'} left out 5
+badge overdue 6

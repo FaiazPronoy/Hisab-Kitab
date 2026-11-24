@@ -1,0 +1,17 @@
+2026-11-24T08:38:27Z
+exit 0
+{
+  "digital_macro_f1": 0.997,
+  "digital_all_key_fields_correct": 0.9762,
+  "hallucination_rate_null_truth": 0.0,
+  "hallucination_rate_not_in_text": 0.0031,
+  "hallucination_rate": 0.0,
+  "routing_recall_all": 0.8889,
+  "routing_recall_reached": 0.8889,
+  "routing_recall": 0.8889,
+  "segmentation_accuracy": 1.0,
+  "success_rate": 1.0,
+  "zoo_handled": "6/6",
+  "confidence_intervals": "no confidence intervals"
+}
+2026-11-24T08:58:26Z
