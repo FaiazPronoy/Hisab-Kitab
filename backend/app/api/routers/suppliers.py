@@ -4,16 +4,21 @@ what supplier memory has learned about its layout.
 
 A supplier is keyed by supplier_norm, the same key the duplicate, history and
 memory checks use, so this page shows exactly what those checks see."""
+import uuid
 from collections import defaultdict
 from statistics import median
 
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api.deps import Actor, get_actor
 from app.api.serialize import inv_summary
-from app.db.models import Document, Invoice, SupplierAlias, SupplierLabel, ValidationResult
+from app.core.config import get_settings
+from app.db.models import Document, Invoice, PaymentItem, SupplierAlias, SupplierLabel, SupplierWithholding, ValidationResult
 from app.db.session import get_db
+from app.pipeline import withholding
 from app.pipeline.extract.bank import iban_ok
 from app.pipeline.validate.risk import TRUSTED
 
@@ -117,3 +122,55 @@ def get_supplier(key: str, db: Session = Depends(get_db)):
                       "bank_account": i.bank_account, "approved_by": i.approved_by,
                       "paid": i.paid_at is not None} for i in invs],
     }
+
+
+# ---------- VAT and tax deducted at source (demo rates, config/withholding.yaml) ----------
+
+class WithholdingIn(BaseModel):
+    vds_code: str | None = None
+    tds_code: str | None = None
+    has_psr: bool = True
+
+
+@router.get("/withholding/rates")
+def withholding_rates():
+    """The VDS and TDS categories the app knows, with their demo rates."""
+    r = withholding.rates()
+    return {k: [{"code": c, "rate": str(v["rate"]), "label": v["label"]} for c, v in r[k].items()] for k in ("vds", "tds")}
+
+
+@router.get("/suppliers/{key}/withholding")
+def get_withholding(key: str, db: Session = Depends(get_db)):
+    w = db.get(SupplierWithholding, key)
+    return {"vds_code": w.vds_code if w else None, "tds_code": w.tds_code if w else None, "has_psr": w.has_psr if w else True,
+            "set_by": w.set_by if w else None}
+
+
+@router.put("/suppliers/{key}/withholding")
+def set_withholding(key: str, body: WithholdingIn, db: Session = Depends(get_db), actor: Actor = Depends(get_actor)):
+    r = withholding.rates()
+    if body.vds_code and body.vds_code not in r["vds"]:
+        raise HTTPException(422, "Unknown VDS category.")
+    if body.tds_code and body.tds_code not in r["tds"]:
+        raise HTTPException(422, "Unknown TDS category.")
+    w = db.get(SupplierWithholding, key) or SupplierWithholding(supplier_norm=key)
+    w.vds_code, w.tds_code, w.has_psr, w.set_by = body.vds_code, body.tds_code, body.has_psr, actor.name
+    db.merge(w)
+    db.commit()
+    return get_withholding(key, db)
+
+
+@router.get("/payment-items/{item_id}/vds-certificate")
+def vds_certificate(item_id: uuid.UUID, db: Session = Depends(get_db)):
+    """What a VAT deduction certificate (Mushak 6.6) needs to state for one payment.
+    A summary for the accountant, not the official form."""
+    p = db.get(PaymentItem, item_id)
+    if p is None or not p.vds:
+        raise HTTPException(404, "No VAT was deducted at source on this payment.")
+    inv = db.get(Invoice, p.invoice_id)
+    s = get_settings()
+    return {"form": "Mushak 6.6 (summary, not the official layout)", "withholding_entity": s.payer_name,
+            "supplier": inv.supplier_name, "supplier_bin": inv.supplier_bin, "invoice_number": inv.invoice_number,
+            "invoice_date": str(inv.invoice_date) if inv.invoice_date else None, "value_without_vat": f"{(abs(inv.total) - abs(inv.tax or 0)):.2f}",
+            "vat_on_invoice": f"{abs(inv.tax or 0):.2f}", "vat_deducted": f"{p.vds:.2f}", "paid_on": p.confirmed_at.date().isoformat() if p.confirmed_at else None,
+            "payment_reference": p.end_to_end_id, "rates_note": "Demo rates; check the current NBR order."}

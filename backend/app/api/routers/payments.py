@@ -11,9 +11,9 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import Actor, get_actor
 from app.api.serialize import inv_summary
-from app.db.models import Correction, Document, Invoice, PaymentBatch, PaymentItem
+from app.db.models import Correction, Document, Invoice, PaymentBatch, PaymentItem, SupplierWithholding
 from app.db.session import get_db
-from app.pipeline import credit, payment_state
+from app.pipeline import credit, payment_state, withholding
 from app.pipeline import payments as pay
 from app.pipeline.extract.bank import iban_ok, mask
 
@@ -51,6 +51,14 @@ def build_batch(db, invs: list[Invoice], fmt: str, when: date, actor: Actor, run
         raise HTTPException(409, f"Not approved or already paid: {', '.join(bad)}.")
     credits_on = credit.applied(db, [i.id for i in invs])
     due = {i.id: credit.amount_due(i, credits_on[i.id]) for i in invs if credits_on.get(i.id)}
+    withheld = {}
+    settings = {w.supplier_norm: w for w in db.scalars(select(SupplierWithholding).where(
+        SupplierWithholding.supplier_norm.in_([i.supplier_norm for i in invs if i.supplier_norm])))}
+    for i in invs:
+        w = settings.get(i.supplier_norm)
+        if w and withholding.applies(i.currency) and (w.vds_code not in (None, "none") or w.tds_code not in (None, "none")):
+            withheld[i.id] = withholding.compute(due.get(i.id, abs(i.total)), i.total, i.tax, w.vds_code, w.tds_code, w.has_psr)
+            due[i.id] = withheld[i.id].net  # the bank pays what is left after VDS and TDS
     issues = pay.problems(invs, fmt, due)
     if issues:
         raise HTTPException(422, "; ".join(issues))
@@ -62,7 +70,10 @@ def build_batch(db, invs: list[Invoice], fmt: str, when: date, actor: Actor, run
                                  end_to_end_id=payment_state.end_to_end_id(item_id),
                                  amount=due.get(i.id, abs(i.total)).quantize(Decimal("0.01")), currency=i.currency,
                                  creditor_name=(i.supplier_name or "")[:140] or None, creditor_account=i.bank_account,
-                                 status="file_created", source="bank_file", created_by=actor.name, created_by_id=actor.user_id))
+                                 status="file_created", source="bank_file", created_by=actor.name, created_by_id=actor.user_id,
+                                 gross=withheld[i.id].gross if i.id in withheld else None,
+                                 vds=withheld[i.id].vds if i.id in withheld else None,
+                                 tds=withheld[i.id].tds if i.id in withheld else None))
     refs = {it.invoice_id: it.end_to_end_id for it in items}
     content = pay.pain001(invs, batch_id, when, refs, due) if fmt == "pain001" else pay.to_csv(invs, refs, due)
     sums = defaultdict(Decimal)

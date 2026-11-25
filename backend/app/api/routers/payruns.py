@@ -203,8 +203,18 @@ def _run_out(db, r: PaymentRun, detail: bool = False) -> dict:
     if detail:
         out["invoices"] = [{**inv_summary(i), "due_date": str(i.due_date) if i.due_date else None,
                             "bank_account": i.bank_account} for i in invs]
-        out["items"] = [item_out(p) for p in db.scalars(select(PaymentItem).where(PaymentItem.run_id == r.id)
-                                                        .order_by(PaymentItem.created_at, PaymentItem.id))]
+        items = list(db.scalars(select(PaymentItem).where(PaymentItem.run_id == r.id).order_by(PaymentItem.created_at, PaymentItem.id)))
+        out["items"] = [item_out(p) for p in items]
+        # per supplier and currency: what the invoices come to, what is withheld, and what the bank sends
+        per: dict = {}
+        for p in items:
+            k = (p.creditor_name or "", p.currency)
+            row = per.setdefault(k, {"supplier": k[0], "currency": k[1], "gross": Decimal(0), "vds": Decimal(0), "tds": Decimal(0), "net": Decimal(0)})
+            row["gross"] += p.gross if p.gross is not None else p.amount
+            row["vds"] += p.vds or 0
+            row["tds"] += p.tds or 0
+            row["net"] += p.amount
+        out["by_supplier"] = [{k: (f"{v:.2f}" if isinstance(v, Decimal) else v) for k, v in row.items()} for row in per.values()]
     return out
 
 
@@ -214,7 +224,9 @@ def item_out(p: PaymentItem) -> dict:
             "creditor_name": p.creditor_name, "status": p.status, "source": p.source, "created_by": p.created_by,
             "sent_at": p.sent_at.isoformat() if p.sent_at else None,
             "confirmed_at": p.confirmed_at.isoformat() if p.confirmed_at else None,
-            "failed_at": p.failed_at.isoformat() if p.failed_at else None}
+            "failed_at": p.failed_at.isoformat() if p.failed_at else None,
+            "gross": f"{p.gross:.2f}" if p.gross is not None else None, "vds": f"{p.vds:.2f}" if p.vds is not None else None,
+            "tds": f"{p.tds:.2f}" if p.tds is not None else None}
 
 
 def _attach(db, r: PaymentRun, ids: list[uuid.UUID], actor: Actor):

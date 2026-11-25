@@ -389,6 +389,10 @@ class PaymentItem(Base):
     status: Mapped[str] = mapped_column(String(20), default="file_created")
     source: Mapped[str] = mapped_column(String(30), default="bank_file")  # bank_file | legacy_manual | legacy_file
     created_by: Mapped[str | None] = mapped_column(String(100))  # who made the bank file (four-eyes)
+    # Bangladesh withholding on this payment: amount = gross - vds - tds (all empty when none applies)
+    gross: Mapped[Decimal | None] = mapped_column(Money)
+    vds: Mapped[Decimal | None] = mapped_column(Money)
+    tds: Mapped[Decimal | None] = mapped_column(Money)
     created_by_id: Mapped[int | None] = mapped_column(Integer)
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -421,6 +425,18 @@ class PaymentEvent(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     prev_hash: Mapped[str] = mapped_column(String(64))
     event_hash: Mapped[str] = mapped_column(String(64), unique=True)
+
+
+class SupplierWithholding(Base):
+    """Which VDS and TDS category a supplier falls in (codes from config/withholding.yaml)."""
+    __tablename__ = "supplier_withholding"
+
+    supplier_norm: Mapped[str] = mapped_column(String(255), primary_key=True)
+    vds_code: Mapped[str | None] = mapped_column(String(40))
+    tds_code: Mapped[str | None] = mapped_column(String(40))
+    has_psr: Mapped[bool] = mapped_column(Boolean, default=True)  # proof of return submission seen
+    set_by: Mapped[str | None] = mapped_column(String(100))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
 
 class BankProfile(Base):

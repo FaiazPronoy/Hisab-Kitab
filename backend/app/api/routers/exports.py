@@ -6,7 +6,7 @@ from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import Document, Invoice, PaymentRun
+from app.db.models import Document, Invoice, PaymentItem, PaymentRun
 from app.db.session import get_db
 from app.pipeline import accounting
 
@@ -37,7 +37,9 @@ def accounting_export(format: str = "csv", status: str = "approved", date_from: 
         runs = {r.id: r.name for r in db.scalars(select(PaymentRun))}
         return Response(accounting.to_csv(invs, runs), media_type="text/csv",
                         headers={"Content-Disposition": f'attachment; filename="invoices-{status}-{stamp}.csv"'})
-    xml, skipped = accounting.to_tally(invs)
+    paid = {p.invoice_id: p for p in db.scalars(select(PaymentItem).where(
+        PaymentItem.invoice_id.in_([i.id for i in invs]), PaymentItem.status == "confirmed"))}
+    xml, skipped = accounting.to_tally(invs, paid)
     return Response(xml, media_type="application/xml",
                     headers={"Content-Disposition": f'attachment; filename="tally-vouchers-{status}-{stamp}.xml"',
                              "X-Vouchers": str(len(invs) - len(skipped)), "X-Skipped": str(len(skipped))})

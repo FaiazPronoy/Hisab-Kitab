@@ -56,6 +56,8 @@ class Settings(BaseSettings):
     tally_purchase_ledger: str = "Purchase Accounts"
     tally_vat_ledger: str = "Input VAT"
     tally_bank_ledger: str = "Bank Account"
+    tally_vds_ledger: str = "VAT Deducted at Source"
+    tally_tds_ledger: str = "TDS Payable"
 
     # inbox import: files dropped into this folder (a subfolder per sender) are read as uploads; empty turns it off
     inbox_dir: str = ""

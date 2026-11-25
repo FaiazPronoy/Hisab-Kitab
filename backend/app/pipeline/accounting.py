@@ -79,9 +79,10 @@ def _voucher(msg, kind: str, when, number: str, party: str, narration: str):
     return v
 
 
-def to_tally(invoices) -> tuple[str, list]:
+def to_tally(invoices, paid: dict | None = None) -> tuple[str, list]:
     """Returns (xml, skipped). Only invoices in the company's currency are written,
-    because a foreign-currency voucher needs a rate the invoice does not carry."""
+    because a foreign-currency voucher needs a rate the invoice does not carry.
+    paid: invoice id -> its confirmed payment, whose VDS and TDS go to their own ledgers."""
     s = get_settings()
     root = ET.Element("ENVELOPE")
     _sub(_sub(root, "HEADER"), "TALLYREQUEST", "Import Data")
@@ -109,8 +110,17 @@ def to_tally(invoices) -> tuple[str, list]:
         if vat:
             _entry(v, s.tally_vat_ledger, debit=not credit_note, amount=vat)
         if inv.paid_at and not credit_note:
+            item = (paid or {}).get(inv.id)
+            vds = (item.vds or Decimal(0)).quantize(Q) if item else Decimal(0)
+            tds = (item.tds or Decimal(0)).quantize(Q) if item else Decimal(0)
+            bank = item.amount.quantize(Q) if item else total
             p = _voucher(_sub(data, "TALLYMESSAGE"), "Payment", inv.paid_at.date(), f"PAY-{ref}", party, f"Payment of invoice {ref}")
-            _entry(p, party, debit=True, amount=total)
-            _entry(p, s.tally_bank_ledger, debit=False, amount=total)
+            # the supplier is settled by what the bank sent plus what was withheld for the government
+            _entry(p, party, debit=True, amount=bank + vds + tds)
+            _entry(p, s.tally_bank_ledger, debit=False, amount=bank)
+            if vds:
+                _entry(p, s.tally_vds_ledger, debit=False, amount=vds)
+            if tds:
+                _entry(p, s.tally_tds_ledger, debit=False, amount=tds)
     ET.indent(root)
     return '<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(root, encoding="unicode") + "\n", skipped

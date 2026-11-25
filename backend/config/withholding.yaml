@@ -1,0 +1,48 @@
+# Withholding on supplier payments in Bangladesh.
+#
+# DEMO VALUES. Rates change with each finance act and NBR order. Check the
+# current NBR order and the current withholding rules with a tax adviser before
+# using any of these to pay a real supplier.
+#
+# VAT deducted at source (VDS): SRO No. 240-AIN/2021/163-Mushak, 29 June 2021,
+# as tabled in the ICAB Tax Planning and Compliance Manual (Indirect Tax, VAT
+# part), pages 37 and 38. Checked 2026-11-25. Newer rules (VAT deduction at
+# source rules of 2025 and their 2026 amendment) were not read.
+#
+# Tax deducted at source (TDS): PwC Worldwide Tax Summaries, Bangladesh,
+# corporate withholding taxes, "last reviewed 31 July 2026",
+# https://taxsummaries.pwc.com/bangladesh/corporate/withholding-taxes. Checked 2026-11-26.
+#
+# How the app uses them (also demo): both are worked out on the invoice amount
+# without VAT, rounded half up to the paisa; TDS rises by half when the
+# supplier has not shown proof of return submission (PSR), as PwC describes.
+
+vds:
+  none: {rate: 0, label: "No VDS (goods from a manufacturer with a Mushak 6.3)"}
+  S004_construction: {rate: 0.075, label: "Construction firm"}
+  S007_advertising: {rate: 0.15, label: "Advertising firm"}
+  S008_printing: {rate: 0.10, label: "Printing press"}
+  S015_freight_forwarder: {rate: 0.15, label: "Freight forwarder"}
+  S028_courier: {rate: 0.15, label: "Courier and express mail"}
+  S031_repair: {rate: 0.10, label: "Repair or servicing of taxable goods"}
+  S032_consultancy: {rate: 0.15, label: "Consultancy and supervisory firm"}
+  S037_procurement: {rate: 0.075, label: "Procurement provider"}
+  S040_security: {rate: 0.10, label: "Security services"}
+  S048_transport: {rate: 0.10, label: "Transport contractor (not petroleum)"}
+  S099_it_enabled: {rate: 0.05, label: "Information technology enabled services"}
+  S099_other: {rate: 0.15, label: "Other miscellaneous services"}
+
+tds:
+  none: {rate: 0, label: "No TDS"}
+  supply_general: {rate: 0.05, label: "Supply not covered elsewhere"}
+  contract_work: {rate: 0.05, label: "Manufacturing, processing, construction or engineering work"}
+  cement_iron: {rate: 0.02, label: "Cement, iron and iron products (not MS billets)"}
+  raw_materials: {rate: 0.03, label: "Raw and packing materials for industrial production"}
+  consultancy_company: {rate: 0.075, label: "Advisory, consultancy or professional services (not an individual)"}
+  consultancy_individual: {rate: 0.15, label: "Advisory, consultancy or professional services (an individual)"}
+  technical_company: {rate: 0.10, label: "Technical services (not an individual)"}
+  technical_individual: {rate: 0.15, label: "Technical services (an individual)"}
+  other_service: {rate: 0.10, label: "Any other service"}
+
+no_psr_uplift: 0.5
+currency: BDT
