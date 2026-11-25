@@ -24,6 +24,7 @@ celery.conf.update(
         "app.workers.tasks.index": {"queue": "index"},
         "app.workers.tasks.sweep": {"queue": "ingest"},
         "app.workers.tasks.inbox": {"queue": "ingest"},
+        "app.workers.tasks.remind": {"queue": "ingest"},
     },
     beat_schedule={
         "sweep-stuck-documents": {
@@ -33,6 +34,10 @@ celery.conf.update(
         "read-the-inbox": {
             "task": "app.workers.tasks.inbox",
             "schedule": 60.0,
+        },
+        "remind-waiting-approvals": {
+            "task": "app.workers.tasks.remind",
+            "schedule": 3600.0,
         },
     },
     task_always_eager=s.celery_eager,

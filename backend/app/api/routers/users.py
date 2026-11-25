@@ -1,5 +1,6 @@
 """People, managed by an admin in the app: add a reviewer, set the role and
 approval limit, disable someone who left. Passwords are stored as scrypt hashes."""
+from datetime import date
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -10,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import Actor, get_actor
 from app.api.routers.auth import limit_for
 from app.core.auth import hash_password
-from app.db.models import User
+from app.db.models import ApprovalRule, Delegation, User
 from app.db.session import get_db
 
 router = APIRouter(tags=["people"])
@@ -92,3 +93,92 @@ def change_user(user_id: int, body: UserPatch, db: Session = Depends(get_db), ac
         u.active = body.active
     db.commit()
     return _out(u)
+
+
+# ---------- approval rules and delegations (admins) ----------
+
+class RuleIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    priority: int = 100
+    amount_from: Decimal = Decimal("0")
+    amount_below: Decimal | None = None
+    currency: str | None = None
+    supplier_norm: str | None = None
+    step1_role: str | None = "approver"
+    step1_user_id: int | None = None
+    step2_role: str | None = None
+    step2_user_id: int | None = None
+    active: bool = True
+
+
+def _rule_out(r: ApprovalRule) -> dict:
+    return {"id": r.id, "name": r.name, "priority": r.priority, "active": r.active, "amount_from": f"{r.amount_from:.2f}",
+            "amount_below": f"{r.amount_below:.2f}" if r.amount_below is not None else None, "currency": r.currency,
+            "supplier_norm": r.supplier_norm, "step1_role": r.step1_role, "step1_user_id": r.step1_user_id,
+            "step2_role": r.step2_role, "step2_user_id": r.step2_user_id}
+
+
+def _check_rule(db, body: RuleIn):
+    for role, uid in ((body.step1_role, body.step1_user_id), (body.step2_role, body.step2_user_id)):
+        if role and role not in ("approver", "reviewer"):
+            raise HTTPException(422, "A step needs the role approver or reviewer, or a named person.")
+        if uid is not None and not db.get(User, uid):
+            raise HTTPException(422, f"No person with id {uid}.")
+    if not (body.step1_role or body.step1_user_id):
+        raise HTTPException(422, "Say who gives the first approval.")
+    if body.step1_user_id and body.step1_user_id == body.step2_user_id:
+        raise HTTPException(422, "The two steps need two different people.")
+    if body.amount_below is not None and body.amount_below <= body.amount_from:
+        raise HTTPException(422, "The upper end of the band must be above the lower end.")
+
+
+@router.get("/approval-rules")
+def list_rules(db: Session = Depends(get_db)):
+    return [_rule_out(r) for r in db.scalars(select(ApprovalRule).order_by(ApprovalRule.priority, ApprovalRule.id))]
+
+
+@router.post("/approval-rules", status_code=201)
+def add_rule(body: RuleIn, db: Session = Depends(get_db), actor: Actor = Depends(get_actor)):
+    admin(actor)
+    _check_rule(db, body)
+    r = ApprovalRule(**body.model_dump(), created_by=actor.name)
+    db.add(r)
+    db.commit()
+    return _rule_out(r)
+
+
+@router.delete("/approval-rules/{rule_id}", status_code=204)
+def drop_rule(rule_id: int, db: Session = Depends(get_db), actor: Actor = Depends(get_actor)):
+    admin(actor)
+    r = db.get(ApprovalRule, rule_id)
+    if r:
+        r.active = False  # kept, so earlier approvals still say which rule they followed
+        db.commit()
+
+
+class DelegationIn(BaseModel):
+    from_user_id: int
+    to_user_id: int
+    starts_on: date
+    ends_on: date
+
+
+@router.get("/delegations")
+def list_delegations(db: Session = Depends(get_db)):
+    return [{"id": d.id, "from_user_id": d.from_user_id, "to_user_id": d.to_user_id, "starts_on": str(d.starts_on), "ends_on": str(d.ends_on)}
+            for d in db.scalars(select(Delegation).order_by(Delegation.starts_on.desc()))]
+
+
+@router.post("/delegations", status_code=201)
+def add_delegation(body: DelegationIn, db: Session = Depends(get_db), actor: Actor = Depends(get_actor)):
+    """An admin, or the person going away, hands approvals to someone for a few days."""
+    if not actor.is_admin and actor.user_id != body.from_user_id:
+        raise HTTPException(403, "Only an admin or the person going away can hand over approvals.")
+    if body.from_user_id == body.to_user_id or body.ends_on < body.starts_on:
+        raise HTTPException(422, "Choose another person and an end on or after the start.")
+    if not db.get(User, body.from_user_id) or not db.get(User, body.to_user_id):
+        raise HTTPException(422, "Both people must exist.")
+    d = Delegation(**body.model_dump(), created_by=actor.name)
+    db.add(d)
+    db.commit()
+    return {"id": d.id}

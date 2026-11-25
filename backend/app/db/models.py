@@ -430,6 +430,55 @@ class PaymentEvent(Base):
     event_hash: Mapped[str] = mapped_column(String(64), unique=True)
 
 
+class ApprovalRule(Base):
+    """Who must approve an invoice, by amount band, currency and supplier. See app/pipeline/approval.py."""
+    __tablename__ = "approval_rules"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    priority: Mapped[int] = mapped_column(Integer, default=100)  # lower is checked first
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    amount_from: Mapped[Decimal] = mapped_column(Money, default=0)
+    amount_below: Mapped[Decimal | None] = mapped_column(Money)  # empty: no upper end
+    currency: Mapped[str | None] = mapped_column(String(3))
+    supplier_norm: Mapped[str | None] = mapped_column(String(255))
+    step1_role: Mapped[str | None] = mapped_column(String(20))  # approver | reviewer
+    step1_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    step2_role: Mapped[str | None] = mapped_column(String(20))
+    step2_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    created_by: Mapped[str | None] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Delegation(Base):
+    """While someone is away, another person approves on their behalf."""
+    __tablename__ = "delegations"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    from_user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    to_user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    starts_on: Mapped[date] = mapped_column(Date)
+    ends_on: Mapped[date] = mapped_column(Date)
+    created_by: Mapped[str | None] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class InvoiceApproval(Base):
+    """One approval step given on an invoice."""
+    __tablename__ = "invoice_approvals"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    invoice_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("invoices.id", ondelete="CASCADE"), index=True)
+    step: Mapped[int] = mapped_column(Integer)
+    user_id: Mapped[int | None] = mapped_column(Integer)
+    user_name: Mapped[str] = mapped_column(String(100))
+    on_behalf_of: Mapped[int | None] = mapped_column(Integer)
+    rule_id: Mapped[int | None] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (Index("ux_invoice_approvals_step", "invoice_id", "step", unique=True),)
+
+
 class SupplierWithholding(Base):
     """Which VDS and TDS category a supplier falls in (codes from config/withholding.yaml)."""
     __tablename__ = "supplier_withholding"

@@ -16,8 +16,9 @@ from sqlalchemy.orm.exc import StaleDataError
 from app.api.deps import Actor, get_actor
 from app.api.serialize import inv_detail, inv_summary
 from app.core.config import get_settings
-from app.db.models import Correction, ExtractedField, Invoice, ValidationResult
+from app.db.models import Correction, ExtractedField, Invoice, User, ValidationResult
 from app.db.session import get_db
+from app.pipeline import approval
 from app.pipeline import index as index_mod
 from app.pipeline import memory
 from app.pipeline.extract.normalize import ascii_digits, norm_invoice_number, norm_supplier
@@ -271,6 +272,16 @@ def approve_one(db, inv: Invoice, actor: Actor, version: int | None = None):
             Correction.field.in_(SENSITIVE)))
         if mine:
             raise HTTPException(403, "You changed the amounts or payee on this invoice, so someone else has to approve it.")
+    # admin approval rules, on top of the fixed ones above: maybe a second person still has to approve
+    step = approval.record(db, inv, actor.name, actor.user_id, actor.role)
+    if step["error"]:
+        db.rollback()
+        raise HTTPException(403, step["error"])
+    if not step["done"]:
+        db.add(Correction(invoice_id=inv.id, field="approval", old_value=None, new_value=f"step {step['step']} of {step['of']}",
+                          reason=f"waiting for {step['waiting_for']}", corrected_by=actor.name, corrected_by_id=actor.user_id))
+        db.commit()
+        return step
     inv.status = "approved"
     inv.approved_by, inv.approved_at = actor.name, func.now()
     db.add(Correction(invoice_id=inv.id, field="status", old_value=None, new_value="approved", reason="approved",
@@ -287,9 +298,26 @@ def approve_one(db, inv: Invoice, actor: Actor, version: int | None = None):
 def approve(invoice_id: uuid.UUID, body: ApproveIn | None = None, db: Session = Depends(get_db),
             actor: Actor = Depends(get_actor)):
     inv = _inv(db, invoice_id)
-    approve_one(db, inv, actor, body.version if body else None)
+    waiting = approve_one(db, inv, actor, body.version if body else None)
+    if waiting:
+        return {"status": "waiting", "step": waiting["step"], "of": waiting["of"], "waiting_for": waiting["waiting_for"],
+                "approved_by": actor.name, "next_invoice_id": None}
     nxt = _next_review(db, exclude=inv.id)
     return {"status": "approved", "approved_by": actor.name, "next_invoice_id": str(nxt) if nxt else None}
+
+
+@router.get("/invoices/{invoice_id}/approvals")
+def approvals(invoice_id: uuid.UUID, db: Session = Depends(get_db)):
+    """The approval steps this invoice needs, and who has given them."""
+    inv = _inv(db, invoice_id)
+    rule = approval.matching_rule(db, inv)
+    need = approval.steps(rule)
+    done = approval.given(db, inv)
+    return {"rule": rule.name if rule else None, "steps": [
+        {"step": k + 1, "needs": s.describe(db),
+         "given_by": next((a.user_name for a in done if a.step == k + 1), None),
+         "on_behalf_of": next(((db.get(User, a.on_behalf_of).name if a.on_behalf_of and db.get(User, a.on_behalf_of) else None)
+                               for a in done if a.step == k + 1), None)} for k, s in enumerate(need)]}
 
 
 class BulkIn(BaseModel):
@@ -312,8 +340,11 @@ def approve_bulk(body: BulkIn, db: Session = Depends(get_db), actor: Actor = Dep
             skipped.append({"id": str(iid), "reason": "It has an error. Open it and check before approving."})
             continue
         try:
-            approve_one(db, inv, actor)
-            approved.append(str(iid))
+            waiting = approve_one(db, inv, actor)
+            if waiting:
+                skipped.append({"id": str(iid), "reason": f"Your step is recorded; it now needs {waiting['waiting_for']}."})
+            else:
+                approved.append(str(iid))
         except HTTPException as e:
             db.rollback()
             skipped.append({"id": str(iid), "reason": e.detail})

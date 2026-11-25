@@ -15,7 +15,7 @@ def test_migrations_chain_and_models_agreement():
     heads = script.get_heads()
     assert len(heads) == 1, f"Expected single head, got {heads}"
     head_rev = heads[0]
-    assert head_rev == "0012"
+    assert head_rev == "0013"
 
     # Check that base rev 0001 leads to 0002
     rev_0001 = script.get_revision("0001")
@@ -33,6 +33,7 @@ def test_migrations_chain_and_models_agreement():
     assert script.get_revision("0010").down_revision == "0009"
     assert script.get_revision("0011").down_revision == "0010"
     assert script.get_revision("0012").down_revision == "0011"
+    assert script.get_revision("0013").down_revision == "0012"
 
     # Verify all expected tables exist in models metadata
     tables = Base.metadata.tables.keys()

@@ -143,3 +143,14 @@ def inbox(self):
     from app.pipeline import inbox as inbox_mod
     with SessionLocal() as db:
         return {"folder": inbox_mod.scan_folder(db), "mail": inbox_mod.fetch_mail(db)}
+
+
+@celery.task(bind=True, acks_late=True)
+def remind(self):
+    """A reminder note on every invoice that has waited too long for review or approval."""
+    from app.core.config import get_settings
+    from app.pipeline import approval
+    with SessionLocal() as db:
+        n = approval.remind(db, get_settings().approval_reminder_days)
+        db.commit()
+        return {"reminders": n}
