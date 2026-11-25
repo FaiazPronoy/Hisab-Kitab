@@ -97,7 +97,10 @@ export default function Workstation({ params }: { params: Promise<{ id: string }
       const r = await api<any>(`/invoices/${id}/approve`, { method: "POST", body: JSON.stringify({ version: inv.version }) });
       qc.invalidateQueries({ queryKey: ["queue"] });
       qc.invalidateQueries({ queryKey: ["metrics"] });
-      if (r.next_invoice_id) router.push(`/invoices/${r.next_invoice_id}`);
+      if (r.status === "waiting") {
+        await qc.invalidateQueries({ queryKey: ["inv", id] });
+        setMsg({ text: t(`Your approval is step ${r.step} of ${r.of}. It now needs ${r.waiting_for}.`, `আপনার অনুমোদন ${r.of}-এর মধ্যে ${r.step} নম্বর ধাপ। এখন দরকার ${r.waiting_for}।`) });
+      } else if (r.next_invoice_id) router.push(`/invoices/${r.next_invoice_id}`);
       else { await qc.invalidateQueries({ queryKey: ["inv", id] }); setMsg({ text: t("Approved. Nothing else is waiting.", "অনুমোদিত। আর কিছু অপেক্ষায় নেই।") }); }
     } catch (e: any) {
       setMsg({ text: errorText(e.message, lang), bad: true });
