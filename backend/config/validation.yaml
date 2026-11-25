@@ -65,3 +65,11 @@ bangladesh:
   vat_rates: [0.15, 0.10, 0.075, 0.05]
   vat_rate_tolerance: 0.002
   bin_digits: 13
+
+# bank statement matching (app/pipeline/reconcile/bank.py). Amounts must agree to
+# the paisa or cent; these only bound the suggestions and the stale-payment list.
+bank_reconcile:
+  date_window_days: 5     # a suggestion must be booked within this many days of the payment being sent
+  strong_name: 90         # tier 2 accepts the beneficiary's name at this similarity (0 to 100)
+  weak_name: 80           # tier 3 suggests at this similarity
+  stale_after_days: 5     # a sent payment no statement has confirmed after this many days is listed
