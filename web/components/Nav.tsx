@@ -22,6 +22,7 @@ const GROUPS: { label: [string, string]; links: Item[] }[] = [
     { href: "/due", label: ["What is due", "কী বাকি"], count: "overdue" },
     { href: "/payments", label: ["Payment runs", "পেমেন্ট রান"] },
     { href: "/bank", label: ["Bank reconciliation", "ব্যাংক মেলানো"] },
+    { href: "/receipts", label: ["Goods received", "মাল প্রাপ্তি"] },
     { href: "/suppliers", label: ["Suppliers", "সরবরাহকারী"] },
     { href: "/search", label: ["Search", "খুঁজুন"] },
     { href: "/reconcile", label: ["Match ledger", "লেজার মেলান"] },

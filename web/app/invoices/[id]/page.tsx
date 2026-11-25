@@ -8,6 +8,7 @@ import { api, imageUrl, type Field, type Finding } from "@/lib/api";
 import { Button, Confidence, Empty, ErrorNote, Loading, Money, Note, Sheet, Status, linkCls } from "@/components/ui";
 import { errorText, fieldLabel, ruleText, statusLabel, useLang } from "@/lib/i18n";
 import Notes from "@/components/Notes";
+import ThreeWay from "@/components/ThreeWay";
 import { moneyText } from "@/lib/money";
 
 const ORDER = ["invoice_number", "invoice_date", "due_date", "supplier_name", "customer_name", "po_number",
@@ -305,6 +306,8 @@ export default function Workstation({ params }: { params: Promise<{ id: string }
               </div>
             )}
           </Sheet>
+
+          {inv.po_number && <ThreeWay invoiceId={id} currency={inv.currency} />}
 
           <Notes invoiceId={id} />
 
