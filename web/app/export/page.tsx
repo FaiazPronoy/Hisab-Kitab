@@ -74,6 +74,53 @@ export default function Export() {
           <a className={`${linkCls} mt-3 inline-block`} href="https://github.com/FaiazPronoy/Hisab-Kitab/blob/main/docs/accounting-export.md" target="_blank" rel="noreferrer">{t("Full field mapping", "সব ঘরের মিল")}</a>
         </aside>
       </div>
+      <AuditTrail />
     </>
+  );
+}
+
+/** every change, approval, note and payment event for a period, as a CSV for an auditor */
+function AuditTrail() {
+  const { t } = useLang();
+  const [f, setF] = useState({ date_from: "", date_to: "", supplier: "", person: "" });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const download = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      const q = new URLSearchParams(Object.entries(f).filter(([, v]) => v.trim()) as [string, string][]).toString();
+      const r = await raw(`/exports/audit.csv${q ? `?${q}` : ""}`);
+      const url = URL.createObjectURL(await r.blob());
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "audit-trail.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e: any) {
+      setErr(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const field = (k: keyof typeof f, label: string, type = "text") => (
+    <label className="text-[13px] text-ink2">{label}
+      <input type={type} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} className={`${inputCls} mt-1 block w-full`} />
+    </label>
+  );
+  return (
+    <Sheet title={t("Audit trail", "অডিট ট্রেইল")} className="mt-6">
+      <div className="grid gap-3 px-5 py-4 sm:grid-cols-2 lg:grid-cols-4">
+        {field("date_from", t("From", "থেকে"), "date")}
+        {field("date_to", t("Until", "পর্যন্ত"), "date")}
+        {field("supplier", t("Supplier name contains", "সরবরাহকারীর নামে আছে"))}
+        {field("person", t("Person name contains", "ব্যক্তির নামে আছে"))}
+        <div className="flex flex-wrap items-center gap-3 sm:col-span-2 lg:col-span-4">
+          <Button variant="secondary" pending={busy} onClick={download}>{t("Download the audit trail", "অডিট ট্রেইল ডাউনলোড")}</Button>
+          <span className="text-[13px] text-muted">{t("Changes, approvals, notes and payment events, oldest first.", "পরিবর্তন, অনুমোদন, নোট আর পেমেন্টের ঘটনা, পুরনোটা আগে।")}</span>
+          {err && <p className="w-full text-sm text-failed" role="alert">{err}</p>}
+        </div>
+      </div>
+    </Sheet>
   );
 }
