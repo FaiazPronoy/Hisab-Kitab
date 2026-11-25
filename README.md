@@ -42,6 +42,7 @@ Every extracted value points to the line it came from on the page. If the system
 - Four kinds of duplicate: same file, same invoice, same number with a different total, and near-duplicates such as `INV-1O8` for `INV-108`
 - Invoices are matched against an uploaded ledger, and two copies of an invoice can be compared line by line
 - Invoices are matched to uploaded purchase orders: the PO must exist, belong to the same supplier and currency, and not be billed beyond its amount across all its invoices
+- Three-way match: purchase order lines and goods received notes, uploaded as a spreadsheet or typed in, are checked against each invoice line: a price above the PO price, more billed than received over every invoice on the PO, and an invoice with no receipt are stopped. The invoice page shows the three side by side
 - Each supplier's approved history is a check of its own: changed bank details stop the invoice, and an amount far above the supplier's usual, a new currency or a first invoice are flagged
 
 **Reviewing**
@@ -68,6 +69,7 @@ Every extracted value points to the line it came from on the page. If the system
 - Bank statements in ISO 20022 `camt.053` XML, or a bank's CSV or XLSX export read with a column mapping saved per bank: lakh and crore grouping, Bangla digits, Tk, BDT and ৳, debit and credit columns or one signed amount, opening and closing balances checked. A statement uploaded twice, or two that overlap, add each bank line once
 - Bank reconciliation by fixed rules, in order: our `EndToEndId` with the same amount and currency; the invoice number with the same amount and the beneficiary's account or name and only one candidate; one debit for a whole run; a lookalike is only a suggestion. A bank fee, another currency, another account, two candidates, a second debit, a date before the bank file and a debit with no payment are always exceptions for a person. Money coming back marks the payment returned. No model takes part
 - An invoice in a bank file is locked, so it cannot be changed or paid twice
+- Accounts payable ageing: current, 1 to 30, 31 to 60, 61 to 90 and over 90 days past due, per supplier and currency, credit notes taken off, with a CSV export
 - Export approved and paid invoices to CSV or to Tally XML vouchers (purchase, payment and debit note), [field mapping here](docs/accounting-export.md)
 
 **Working as a team**
@@ -184,6 +186,9 @@ Large files, one worker with two processes:
 | NEW_SUPPLIER | first invoice from a supplier, shown for information | |
 | PO_UNKNOWN, PO_SUPPLIER, PO_CURRENCY | the cited purchase order is missing, for another supplier or in another currency | supplier similarity 85 |
 | PO_OVER | all invoices citing a purchase order add up to more than it allows | 0.05 |
+| PO_PRICE | an invoice line's unit price is above the price on its purchase order line | 0.01 |
+| GRN_SHORT | more of an item is billed, over every invoice on the PO, than goods received notes record | 0 |
+| GRN_MISSING | receipts are kept, but none exists for this invoice's purchase order | |
 | SUSPICIOUS_CONTENT | instructions written inside the document | |
 
 An invoice goes to review on any error, more than one warning, a missing or removed key field, a failed page, a duplicate or suspicious text.
@@ -268,7 +273,7 @@ Copy `.env.example` to `.env`. The `.env` file is never committed.
 
 ## Tests
 
-- `make test` runs **292 tests** against a real PostgreSQL, with Celery tasks run inline
+- `make test` runs **308 tests** against a real PostgreSQL, with Celery tasks run inline
 - They cover file checks, OCR fallbacks, spreadsheet parsing, extraction and grounding, every validation rule at its tolerance, duplicates, reconciliation, the API, corrections and audit, reprocessing failed pages, recovery of stuck jobs and broken LLM answers
 - And the review side: sign-in and roles, the approval limit and four-eyes rule, supplier memory, changed bank details, ledger and invoice-list sheets, purchase order matching, and payment files checked against the pain.001 structure
 - And the product around it: Bangladeshi amounts, Bangla digits, BIN and Mushak 6.3 checks, supplier files, what is due, payment runs from plan to bank confirmation, the payment state machine and its hash-chained log, two requests at once, migration up and down with old data, Tally and CSV export that balances, notes with mentions, people and personal limits, the inbox folder and mailbox, and bulk approval under the same rules
@@ -301,7 +306,7 @@ scripts/             demo seed, reviewer accounts, large-file benchmark
 - The main test set is generated, so real supplier invoices will be messier.
 - Values read from a page image by the vision fallback have no box to highlight.
 - Invoices longer than 10 pages take their header fields from the first and last two pages.
-- Purchase order matching is two-way (invoice against PO). Goods receipts are not modelled, so it is not a full three-way match.
+- The three-way match pairs lines by their descriptions; an item named very differently on the invoice and the purchase order is not paired and is not checked.
 - PyMuPDF is AGPL-3.0. A closed deployment would need its commercial licence or a switch to `pypdfium2`, which `pipeline/pdf.py` keeps in one place.
 
 ---

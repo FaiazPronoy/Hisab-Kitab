@@ -78,3 +78,13 @@ curl -X PATCH -H "X-API-Key: local-dev-key" -H "Content-Type: application/json" 
 | GET | `/reconciliation` | `confirmed`, `needs_attention` (exceptions and suggestions), `unmatched` lines and `stale_payments` (sent, on no statement after `bank_reconcile.stale_after_days`). `today` overrides the date |
 | GET | `/reconciliation/export.csv` | every line and its decision; cells that start with `= + - @` are quoted |
 | POST | `/bank-lines/{id}/decide` | approver only, `{action: accept, confirm, fail or ignore, item_id, reason}`, reason of 10+ characters. Confirming is refused (403) to whoever made the bank file |
+
+## Reports and three-way match
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/reports/ageing` | `as_of` (default today). Per currency: suppliers with `current`, `1_30`, `31_60`, `61_90`, `over_90` and a total, plus totals. Credit notes count negative; a likely copy is left out |
+| GET | `/reports/ageing.csv` | the same as a CSV, formula-safe |
+| POST | `/procurement/upload` | multipart `kind` (`po_lines` or `grns`) and `file` (CSV or XLSX). Invoices citing those POs are checked again |
+| GET, POST | `/goods-receipts` | list receipts; enter one: `{grn_number, po_number, supplier_name, received_on, lines: [{description, quantity}]}`. 409 if that number is already recorded for the PO |
+| GET | `/invoices/{id}/three-way` | the invoice lines beside their PO lines, the quantity received and the quantity billed over every invoice on the PO |

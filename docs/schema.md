@@ -20,6 +20,7 @@ erDiagram
   payment_items ||--o{ payment_events : history
   bank_statements ||--o{ bank_statement_lines : has
   bank_profiles ||--o{ bank_statements : reads
+  goods_receipts ||--o{ goods_receipt_lines : has
   invoices ||--o{ invoice_notes : has
 
   documents {
@@ -231,3 +232,8 @@ Also `jobs`, `processing_events` (stage timeline per document and page), `failed
 - `bank_profiles`: one row per bank layout, `mapping` is `{field: header text}`.
 - `bank_statements`: one per upload, with the account, opening and closing balances, `balance_ok` (empty when the file prints no balances), `lines_added` and `lines_known`.
 - `bank_statement_lines`: `fingerprint` is unique: SHA-256 of account, booking date, amount, currency, bank reference, EndToEndId, counterparty account and description, plus the line's place among identical ones in its file. `amount` is negative for money out. `status` is new, confirmed, suggested, exception, unmatched, returned, failed, ignored or resolved; `tier`, `problem`, `reason` and `evidence` say why.
+
+## Three-way match
+
+- `purchase_order_lines`: one ordered item (`po_key` is the PO number in upper-case letters and digits, `description`, `quantity`, `unit_price`, `source` file and row).
+- `goods_receipts` and `goods_receipt_lines`: a goods received note and its items; `(grn_number, po_key)` is unique, so the same note uploaded twice is stored once.
