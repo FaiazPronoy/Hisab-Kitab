@@ -38,6 +38,7 @@ Corrections, approvals, role changes and payment files also need a signed-in rev
 | POST | `/demo/load` | loads the demo batch in the background (202); 409 while a load is running |
 | GET | `/suppliers` | supplier directory: invoices, invoices waiting, unpaid, totals per currency, bank accounts, changed bank details first. `q` filters by name |
 | GET | `/suppliers/{key}` | one supplier: bank accounts with first and last seen, approved or changed; usual amounts per currency from approved invoices; learned labels and aliases; invoices |
+| POST | `/suppliers/{key}/statement` | multipart `file`: the supplier's statement of account as CSV, XLSX or a digital PDF (422 for a scan). Their debits are matched to our invoices with the ledger rules, their credits to our confirmed payments and credit notes. Returns a reconciliation run with `kind=supplier_statement` and its items |
 | GET | `/payables` | unpaid invoices grouped as `overdue`, `this_week` (due within 7 days), `later` and `no_due_date`, plus `awaiting_bank` (sent, not yet confirmed) and `credits`, each with totals per currency; `net` takes the credit notes off; a likely copy is listed with `duplicate_of` and left out of every total. `today` overrides the date |
 | GET, POST | `/payment-runs` | list runs; plan one from approved invoices: `{planned_date, invoice_ids, name}` (409 if an invoice is not approved, already paid or in another open run) |
 | GET, PATCH, DELETE | `/payment-runs/{id}` | one run with its invoices; change a planned run `{planned_date, name, add, remove}`; drop a planned run |
@@ -49,6 +50,7 @@ Corrections, approvals, role changes and payment files also need a signed-in rev
 | POST | `/payment-items/{id}/fail`, `/return`, `/cancel` | approver only, `{reason}`. Allowed moves: sent or exception to failed, confirmed to returned, in the file to cancelled; anything else is 409 |
 | GET | `/payment-events/verify` | approver only. Walks the hash chain of the payment history: `{ok, checked, broken_at, why}` |
 | GET | `/exports/accounting` | `format=csv` or `tally`, `status=approved, paid or all`, `date_from`, `date_to`. See [accounting-export.md](accounting-export.md) |
+| GET | `/exports/audit.csv` | the audit trail: changes, notes, approvals and payment events, oldest first. Filters `date_from`, `date_to`, `invoice_id`, `supplier`, `person` (name contains). Cells that start like a formula are quoted |
 | GET, POST | `/invoices/{id}/notes` | the note thread on an invoice; `{body}` adds a note, `@username` mentions a colleague. Each note is also an audit row |
 | GET | `/notes/mentions` | notes that mention the signed-in reviewer |
 | POST | `/invoices/approve-bulk` | `{invoice_ids}`; each is approved under the same rules as one approval. An invoice with an error or critical finding is skipped. Returns `{approved, skipped: [{id, reason}]}` |

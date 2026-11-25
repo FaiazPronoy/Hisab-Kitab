@@ -73,6 +73,8 @@ Every extracted value points to the line it came from on the page. If the system
 - Bank reconciliation by fixed rules, in order: our `EndToEndId` with the same amount and currency; the invoice number with the same amount and the beneficiary's account or name and only one candidate; one debit for a whole run; a lookalike is only a suggestion. A bank fee, another currency, another account, two candidates, a second debit, a date before the bank file and a debit with no payment are always exceptions for a person. Money coming back marks the payment returned. No model takes part
 - An invoice in a bank file is locked, so it cannot be changed or paid twice
 - Accounts payable ageing: current, 1 to 30, 31 to 60, 61 to 90 and over 90 days past due, per supplier and currency, credit notes taken off, with a CSV export
+- A supplier's statement of account (CSV, XLSX or a digital PDF) checked against our books: invoices we never got, amounts that differ, payments and credit notes on one side only
+- The whole audit trail (changes, notes, approvals and payment events) as a CSV, filtered by date, invoice, supplier or person
 - Export approved and paid invoices to CSV or to Tally XML vouchers (purchase, payment and debit note), [field mapping here](docs/accounting-export.md)
 
 **Working as a team**
