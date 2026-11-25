@@ -61,12 +61,12 @@ Line items: precision 1.0, recall 0.8555, F1 0.9221, cell accuracy 1.0 (n = 976 
 
 | Engine | Tier | Pages | CER | Seconds per page |
 |---|---|---|---|---|
-| rapidocr | clean | 6 | 0.0452 | 3.73 |
-| rapidocr | medium | 6 | 0.1046 | 3.415 |
-| rapidocr | heavy | 6 | 0.3548 | 2.38 |
-| tesseract | clean | 6 | 0.0721 | 0.733 |
-| tesseract | medium | 6 | 0.0877 | 1.104 |
-| tesseract | heavy | 6 | 1.0402 | 1.837 |
+| rapidocr | clean | 6 | 0.0452 | 4.127 |
+| rapidocr | medium | 6 | 0.1046 | 3.371 |
+| rapidocr | heavy | 6 | 0.3548 | 2.121 |
+| tesseract | clean | 6 | 0.0721 | 0.663 |
+| tesseract | medium | 6 | 0.0877 | 0.995 |
+| tesseract | heavy | 6 | 1.0402 | 4.569 |
 
 ## Validation on planted problems
 
@@ -169,12 +169,12 @@ With Gemini the numbers were right first time on 29 of 30 invoices even with mem
 
 Documents: 237, success rate 1.0, completed with errors 0, failed 0.
 
-Seconds per document, p50 0.712, p95 6.673 (one process, tasks inline).
+Seconds per document, p50 0.816, p95 7.871 (one process, tasks inline).
 
 | Page source | Pages | p50 ms | p95 ms |
 |---|---|---|---|
-| text_layer | 182 | 6 | 11 |
-| ocr | 45 | 4258 | 6900 |
+| text_layer | 182 | 6 | 13 |
+| ocr | 45 | 4866 | 10602 |
 
 LLM: 262 calls, 212,071 tokens (including thinking tokens), $0.0000 total.
 Cost per document: $0.0000 ($0.00 per 1,000 documents).
