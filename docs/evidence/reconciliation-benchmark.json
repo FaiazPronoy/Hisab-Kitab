@@ -1,0 +1,106 @@
+{
+  "lines": 941,
+  "payments": 1000,
+  "auto_confirmed": 801,
+  "auto_confirm_rate": 1.0,
+  "auto_confirm_precision": 1.0,
+  "auto_confirm_recall": 1.0,
+  "false_auto_confirmations": 0,
+  "false_auto_examples": [],
+  "problems_caught": 88,
+  "problems_planted": 88,
+  "problem_recall": 1.0,
+  "stale_payments_found": 88,
+  "stale_payments_planted": 10,
+  "stale_right": 10,
+  "by_kind": {
+    "bank_fee": {
+      "n": 11,
+      "right": 11,
+      "rate": 1.0
+    },
+    "bounced": {
+      "n": 11,
+      "right": 11,
+      "rate": 1.0
+    },
+    "bulk_run": {
+      "n": 10,
+      "right": 10,
+      "rate": 1.0
+    },
+    "bulk_two_runs": {
+      "n": 10,
+      "right": 10,
+      "rate": 1.0
+    },
+    "clean_invoice_number": {
+      "n": 260,
+      "right": 260,
+      "rate": 1.0
+    },
+    "clean_reference": {
+      "n": 531,
+      "right": 531,
+      "rate": 1.0
+    },
+    "dated_before_file": {
+      "n": 11,
+      "right": 11,
+      "rate": 1.0
+    },
+    "duplicate_debit": {
+      "n": 11,
+      "right": 11,
+      "rate": 1.0
+    },
+    "lookalike": {
+      "n": 10,
+      "right": 10,
+      "rate": 1.0
+    },
+    "no_payment_record": {
+      "n": 11,
+      "right": 11,
+      "rate": 1.0
+    },
+    "partial_return": {
+      "n": 11,
+      "right": 11,
+      "rate": 1.0
+    },
+    "returned": {
+      "n": 11,
+      "right": 11,
+      "rate": 1.0
+    },
+    "two_matches": {
+      "n": 11,
+      "right": 11,
+      "rate": 1.0
+    },
+    "typo_reference": {
+      "n": 10,
+      "right": 10,
+      "rate": 1.0
+    },
+    "wrong_beneficiary": {
+      "n": 11,
+      "right": 11,
+      "rate": 1.0
+    },
+    "wrong_currency": {
+      "n": 11,
+      "right": 11,
+      "rate": 1.0
+    }
+  },
+  "meta": {
+    "run_at": "2026-11-25 15:19 UTC",
+    "commit": "40f9874",
+    "seed": 11,
+    "payments_asked": 1000,
+    "seconds": 1.548,
+    "machine": "x86_64 Linux, Python 3.12.16"
+  }
+}

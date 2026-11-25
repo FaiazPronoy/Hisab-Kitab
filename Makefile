@@ -16,6 +16,9 @@ test:
 eval:
 	$(RUN) python -m eval.runner
 
+recon-bench:
+	$(RUN) python -m eval.reconciliation --payments 1000 --seed 11
+
 bigpdf:
 	$(RUN) python -m scripts.make_big_pdf
 
