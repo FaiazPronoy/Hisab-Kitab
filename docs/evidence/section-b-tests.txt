@@ -1,0 +1,9 @@
+date: 2026-11-25T11:07:18Z
+commit: 2e85a27fcd2c581b27e90603186298fc4557142c
+All checks passed!
+ruff exit 0
+FAILED tests/integration/test_features.py::test_invoices_are_matched_to_purchase_orders
+1 failed, 261 passed, 1 warning in 162.38s (0:02:42)
+web tsc ok
+# pass 5
+# fail 0
