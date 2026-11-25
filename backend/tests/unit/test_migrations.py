@@ -15,7 +15,7 @@ def test_migrations_chain_and_models_agreement():
     heads = script.get_heads()
     assert len(heads) == 1, f"Expected single head, got {heads}"
     head_rev = heads[0]
-    assert head_rev == "0007"
+    assert head_rev == "0008"
 
     # Check that base rev 0001 leads to 0002
     rev_0001 = script.get_revision("0001")
@@ -28,6 +28,7 @@ def test_migrations_chain_and_models_agreement():
     assert script.get_revision("0005").down_revision == "0004"
     assert script.get_revision("0006").down_revision == "0005"
     assert script.get_revision("0007").down_revision == "0006"
+    assert script.get_revision("0008").down_revision == "0007"
 
     # Verify all expected tables exist in models metadata
     tables = Base.metadata.tables.keys()
@@ -35,6 +36,6 @@ def test_migrations_chain_and_models_agreement():
         "documents", "pages", "invoices", "line_items", "extracted_fields",
         "validation_results", "corrections", "reconciliation_runs",
         "reconciliation_items", "llm_calls", "jobs", "processing_events",
-        "users", "supplier_labels", "supplier_aliases", "payment_batches", "payment_items", "payment_events",
+        "users", "supplier_labels", "supplier_aliases", "payment_batches", "payment_items", "payment_events", "bank_profiles", "bank_statements", "bank_statement_lines",
     ):
         assert expected in tables, f"Expected table '{expected}' missing from models"

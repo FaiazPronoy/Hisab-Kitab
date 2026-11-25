@@ -419,6 +419,70 @@ class PaymentEvent(Base):
     event_hash: Mapped[str] = mapped_column(String(64), unique=True)
 
 
+class BankProfile(Base):
+    """How one bank's CSV or XLSX export is laid out: which header means what."""
+    __tablename__ = "bank_profiles"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(80), unique=True)
+    mapping: Mapped[dict] = mapped_column(JSONB)  # field -> header text
+    day_first: Mapped[bool] = mapped_column(Boolean, default=True)
+    currency: Mapped[str | None] = mapped_column(String(3))
+    created_by: Mapped[str | None] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class BankStatement(Base):
+    __tablename__ = "bank_statements"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    filename: Mapped[str] = mapped_column(String(255))
+    format: Mapped[str] = mapped_column(String(20))  # camt053 | csv | xlsx
+    sha256: Mapped[str] = mapped_column(String(64), index=True)
+    profile_id: Mapped[int | None] = mapped_column(ForeignKey("bank_profiles.id"))
+    account: Mapped[str | None] = mapped_column(String(64))
+    currency: Mapped[str | None] = mapped_column(String(3))
+    opening_balance: Mapped[Decimal | None] = mapped_column(Money)
+    closing_balance: Mapped[Decimal | None] = mapped_column(Money)
+    opening_date: Mapped[date | None] = mapped_column(Date)
+    closing_date: Mapped[date | None] = mapped_column(Date)
+    balance_ok: Mapped[bool | None] = mapped_column(Boolean)  # empty when the statement prints no balances
+    balance_difference: Mapped[Decimal | None] = mapped_column(Money)
+    lines_in_file: Mapped[int] = mapped_column(Integer, default=0)
+    lines_added: Mapped[int] = mapped_column(Integer, default=0)
+    lines_known: Mapped[int] = mapped_column(Integer, default=0)  # already in from an earlier or overlapping statement
+    uploaded_by: Mapped[str | None] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class BankStatementLine(Base):
+    __tablename__ = "bank_statement_lines"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    statement_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("bank_statements.id"), index=True)
+    fingerprint: Mapped[str] = mapped_column(String(64), unique=True)
+    booking_date: Mapped[date | None] = mapped_column(Date)
+    value_date: Mapped[date | None] = mapped_column(Date)
+    amount: Mapped[Decimal] = mapped_column(Money)  # negative = money out
+    currency: Mapped[str] = mapped_column(String(3))
+    end_to_end_id: Mapped[str | None] = mapped_column(String(140), index=True)
+    bank_reference: Mapped[str | None] = mapped_column(String(140))
+    counterparty_name: Mapped[str | None] = mapped_column(String(140))
+    counterparty_account: Mapped[str | None] = mapped_column(String(64))
+    description: Mapped[str | None] = mapped_column(Text)
+    raw: Mapped[dict | None] = mapped_column(JSONB)
+    # new | confirmed | suggested | exception | unmatched | returned | failed | ignored | resolved
+    status: Mapped[str] = mapped_column(String(20), default="new", index=True)
+    payment_item_ids: Mapped[list | None] = mapped_column(JSONB)
+    tier: Mapped[str | None] = mapped_column(String(10))
+    problem: Mapped[str | None] = mapped_column(String(40))
+    reason: Mapped[str | None] = mapped_column(Text)
+    evidence: Mapped[dict | None] = mapped_column(JSONB)
+    decided_by: Mapped[str | None] = mapped_column(String(100))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 # the database itself refuses to change or delete a payment event
 PAYMENT_EVENTS_APPEND_ONLY = DDL("""
 CREATE OR REPLACE FUNCTION payment_events_append_only() RETURNS trigger AS $$
