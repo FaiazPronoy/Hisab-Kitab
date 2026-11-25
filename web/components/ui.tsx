@@ -69,6 +69,8 @@ const TONE: Record<string, string> = {
   needs_review: "text-review", completed_with_errors: "text-review", warning: "text-review", draft: "text-review",
   processing: "text-cobalt", finalizing: "text-cobalt", queued: "text-muted", info: "text-muted", file_made: "text-cobalt",
   failed: "text-failed", rejected: "text-failed", error: "text-failed", critical: "text-failed", overdue: "text-failed",
+  file_created: "text-cobalt", sent: "text-cobalt", confirmed: "text-passed", partly_confirmed: "text-review",
+  needs_attention: "text-failed", exception: "text-failed", returned: "text-failed", cancelled: "text-muted",
 };
 
 export function Status({ value, className }: { value: string; className?: string }) {

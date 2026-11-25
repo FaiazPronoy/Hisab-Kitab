@@ -12,7 +12,7 @@ type Row = { id: string; supplier_name: string | null; invoice_number: string | 
   status: string; due_date: string | null; days: number | null; run: { id: string; name: string } | null;
   duplicate_of?: { id: string; invoice_number: string | null } | null; credit?: boolean };
 type Group = { invoices: Row[]; totals: Record<string, string> };
-type Payables = { today: string; overdue: Group; this_week: Group; later: Group; no_due_date: Group; credits: Group;
+type Payables = { today: string; overdue: Group; this_week: Group; later: Group; no_due_date: Group; credits: Group; awaiting_bank: Group;
   net: Record<string, string>; duplicates_left_out: number };
 
 const GROUPS = [
@@ -20,6 +20,7 @@ const GROUPS = [
   { key: "this_week", label: ["Due in the next seven days", "আগামী সাত দিনে শেষ তারিখ"], ink: "text-review" },
   { key: "later", label: ["Due later", "পরে শেষ তারিখ"], ink: "text-ink" },
   { key: "no_due_date", label: ["No due date printed", "শেষ তারিখ ছাপা নেই"], ink: "text-ink2" },
+  { key: "awaiting_bank", label: ["Awaiting bank confirmation", "ব্যাংকের নিশ্চয়তার অপেক্ষায়"], ink: "text-cobalt" },
   { key: "credits", label: ["Credit notes", "ক্রেডিট নোট"], ink: "text-ink2" },
 ] as const;
 
@@ -119,7 +120,7 @@ export default function Due() {
               <thead><tr><th className="w-10"><span className="sr-only">{t("Choose", "বাছুন")}</span></th><th>{t("Supplier", "সরবরাহকারী")}</th><th>{t("Due", "শেষ তারিখ")}</th><th className="r">{t("Total", "মোট")}</th><th>{t("Status", "অবস্থা")}</th></tr></thead>
               <tbody>
                 {d[g.key].invoices.map((r) => {
-                  const can = r.status === "approved" && !r.run && !r.duplicate_of && g.key !== "credits";
+                  const can = r.status === "approved" && !r.run && !r.duplicate_of && g.key !== "credits" && g.key !== "awaiting_bank";
                   return (
                     <tr key={r.id}>
                       <td>{can && <input type="checkbox" checked={picked.has(r.id)} onChange={() => toggle(r.id)} aria-label={t(`Add ${r.supplier_name} to the run`, `${r.supplier_name} রানে যোগ করুন`)} />}</td>
