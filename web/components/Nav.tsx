@@ -27,6 +27,7 @@ const GROUPS: { label: [string, string]; links: Item[] }[] = [
     { href: "/reconcile", label: ["Match ledger", "লেজার মেলান"] },
   ] },
   { label: ["Reports", "রিপোর্ট"], links: [
+    { href: "/ageing", label: ["Ageing", "বকেয়ার বয়স"] },
     { href: "/metrics", label: ["Numbers", "পরিসংখ্যান"] },
     { href: "/export", label: ["Export to accounts", "হিসাবে তুলুন"] },
   ] },

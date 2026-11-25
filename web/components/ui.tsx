@@ -176,13 +176,13 @@ export function SectionTitle({ children, right }: { children: ReactNode; right?:
 }
 
 /** money with its currency, figures in mono; lakh grouping for taka; a negative amount in brackets and the failed ink */
-export function Money({ v, ccy, className }: { v: string | number | null | undefined; ccy?: string | null; className?: string }) {
+export function Money({ v, ccy, className, code = true }: { v: string | number | null | undefined; ccy?: string | null; className?: string; code?: boolean }) {
   if (v == null || v === "") return <span className={clsx("text-muted", className)}>-</span>;
   const f = formatMoney(String(v), ccy);
   return (
     <span className={clsx("num whitespace-nowrap", f.negative && "text-failed", className)}>
       {f.negative ? `(${f.text})` : f.text}
-      {ccy ? <span className="ml-1 text-xs text-muted">{ccy}</span> : null}
+      {ccy && code ? <span className="ml-1 text-xs text-muted">{ccy}</span> : null}
     </span>
   );
 }

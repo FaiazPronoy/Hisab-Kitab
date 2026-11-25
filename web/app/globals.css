@@ -213,6 +213,12 @@ input[type="checkbox"] {
   background: var(--color-carbon);
 }
 
+/* accountant's rules: a single rule above a grand total, a double rule under it */
+.tbl tr.grand-total td {
+  border-top: 1px solid var(--color-ink);
+  border-bottom: 3px double var(--color-ink);
+}
+
 .tbl th.r,
 .tbl td.r {
   text-align: right;
