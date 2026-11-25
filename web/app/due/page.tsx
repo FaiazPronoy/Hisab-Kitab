@@ -11,7 +11,8 @@ import { bnNum, useLang } from "@/lib/i18n";
 type Row = { id: string; supplier_name: string | null; invoice_number: string | null; total: string | null; currency: string | null;
   status: string; due_date: string | null; days: number | null; run: { id: string; name: string } | null;
   duplicate_of?: { id: string; invoice_number: string | null } | null; credit?: boolean; amount_due?: string | null;
-  credits_applied?: { id: string; invoice_number: string | null; total: string }[]; applied_to_invoice_id?: string | null };
+  credits_applied?: { id: string; invoice_number: string | null; total: string }[]; applied_to_invoice_id?: string | null;
+  due_from_terms?: boolean; discount?: { pct: string; deadline: string; saves: string; days_left: number } | null };
 type Group = { invoices: Row[]; totals: Record<string, string> };
 type Payables = { today: string; overdue: Group; this_week: Group; later: Group; no_due_date: Group; credits: Group; awaiting_bank: Group;
   net: Record<string, string>; duplicates_left_out: number };
@@ -175,7 +176,9 @@ export default function Due() {
                         ))}
                         {g.key === "credits" && <CreditTarget row={r} all={all} done={() => qc.invalidateQueries({ queryKey: ["payables"] })} />}
                       </td>
-                      <td className="whitespace-nowrap"><span className="num text-[13px]">{r.due_date || ""}</span> <span className="text-[13px]"><When r={r} /></span></td>
+                      <td className="whitespace-nowrap"><span className="num text-[13px]">{r.due_date || ""}</span> <span className="text-[13px]"><When r={r} /></span>
+                        {r.due_from_terms && <span className="block text-[12px] text-muted">{t("from the printed terms", "ছাপা শর্ত থেকে")}</span>}
+                        {r.discount && <span className="block text-[12px] font-medium text-passed">{t(`${r.discount.pct}% off until ${r.discount.deadline}, saves`, `${r.discount.deadline} পর্যন্ত ${r.discount.pct}% ছাড়, বাঁচবে`)} <Money v={r.discount.saves} ccy={r.currency} code={false} /></span>}</td>
                       <td className="r">{r.amount_due ? <><Money v={r.amount_due} ccy={r.currency} /><span className="block text-[12px] text-muted">{t("of", "মোট")} <Money v={r.total} ccy={r.currency} code={false} /></span></>
                         : <Money v={r.total} ccy={r.currency} />}</td>
                       <td>{r.run ? <Link href={`/payments?run=${r.run.id}`} className="text-[13px] text-cobalt underline-offset-4 hover:underline">{t("in", "রানে")} {r.run.name}</Link> : <Status value={r.status} />}</td>
