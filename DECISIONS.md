@@ -191,3 +191,11 @@ Context: payments to Bangladeshi suppliers withhold VAT (VDS) and income tax (TD
 Decision: the rates live in `config/withholding.yaml`, headed as demo values, with their sources: VDS from SRO No. 240-AIN/2021/163-Mushak (29 June 2021) as tabled in the ICAB manual, pages 37 and 38; TDS from PwC Worldwide Tax Summaries, Bangladesh, last reviewed 31 July 2026. Each supplier gets one VDS and one TDS category. Both are worked out on the invoice amount less VAT, rounded half up to the paisa, and TDS rises by half without proof of return submission. The bank file pays the net; Tally posts the withheld amounts to their own ledgers.
 
 Not done: the 2025 VAT deduction at source rules and their 2026 amendment were not read, the TDS table is a secondary summary rather than the Act and its SROs, and the Mushak 6.6 output is a summary of what the certificate states, not the official form. A tax adviser should check all three before real use.
+
+## 37. A due date worked out from terms is not a read value
+
+Terms such as 2/10 Net 30 are read from the page with their line, like a BIN. The due date they give is stored in its own column, never in `due_date`, because the grounding rule says a value not on the page is never kept as read. What is due and the ageing use the printed due date when there is one and the worked-out one otherwise, and say which.
+
+## 38. Approval rules sit on top of the fixed rules
+
+The approval limit, new bank details and four eyes are checked first and cannot be switched off by a rule. A rule only adds who must approve: one approver or two in order, by amount band, currency and supplier. With no rule the app behaves as before. A delegate's approval is stored as given on behalf of the person away, so the log says both names. Category rules (by expense type) are not built, because invoices carry no category yet.

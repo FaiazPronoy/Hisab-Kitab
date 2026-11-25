@@ -99,3 +99,13 @@ curl -X PATCH -H "X-API-Key: local-dev-key" -H "Content-Type: application/json" 
 | GET | `/payment-items/{id}/vds-certificate` | what a Mushak 6.6 certificate states for one payment (a summary, not the official layout) |
 
 `/payables` rows also carry `amount_due` and `credits_applied`; `/payment-runs/{id}` carries `by_supplier` with gross, VDS, TDS and net, and each item its `gross`, `vds` and `tds`.
+
+## Payment terms and approval rules
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/payables` | rows also carry `due_from_terms` and `discount` `{pct, deadline, saves, days_left}` while an early-payment discount is open |
+| POST | `/invoices/{id}/approve` | with approval rules, may answer `{status: waiting, step, of, waiting_for}`: your step is recorded and someone else must approve next |
+| GET | `/invoices/{id}/approvals` | the rule that applies, its steps and who gave each, and on whose behalf |
+| GET, POST, DELETE | `/approval-rules` | admins: `{name, priority, amount_from, amount_below, currency, supplier_norm, step1_role or step1_user_id, step2_role or step2_user_id}`; DELETE switches a rule off and keeps it for the record |
+| GET, POST | `/delegations` | `{from_user_id, to_user_id, starts_on, ends_on}`, by an admin or the person going away |

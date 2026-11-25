@@ -243,3 +243,8 @@ Also `jobs`, `processing_events` (stage timeline per document and page), `failed
 - `invoices.related_invoice_number` and `related_evidence`: the original invoice a credit or debit note names, with its line on the page. `applied_to_invoice_id`: the open invoice a credit note is set against.
 - `supplier_withholding`: per supplier, `vds_code`, `tds_code` (keys of `config/withholding.yaml`) and `has_psr`.
 - `payment_items.gross`, `vds`, `tds`: for a taka payment with withholding, `amount = gross - vds - tds`.
+
+## Payment terms and approvals
+
+- `invoices.payment_terms` (the printed terms with their line) and `invoices.terms_due_date` (worked out only when no due date is printed; `due_date` stays empty).
+- `approval_rules`, `delegations` and `invoice_approvals` (one row per approval step given, unique per invoice and step, with `on_behalf_of` when a delegate gave it).

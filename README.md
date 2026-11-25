@@ -63,6 +63,7 @@ Every extracted value points to the line it came from on the page. If the system
 - VAT and tax deducted at source (VDS and TDS) on taka payments: each supplier gets a category, a payment run shows gross, VDS, TDS and net per supplier, the bank file pays the net, Tally posts the withheld amounts to their own ledgers, and a Mushak 6.6 summary is kept per payment. The rates in `config/withholding.yaml` are demo values: check the current NBR order
 
 **Knowing what is due and paying it**
+- Payment terms printed on the invoice (Net 30, 2/10 Net 30, payment within 30 days) give the due date when none is printed, kept apart from read values, and What is due shows an open early-payment discount with the money it saves
 - What is due: every unpaid invoice as overdue, due in the next seven days, due later or with no due date, with totals per currency
 - Credit notes are listed apart and taken off what is owed; an invoice read twice (a PDF and a register row, or a flagged duplicate) is shown once in the totals, with a link to the copy
 - Payment runs: approved invoices grouped for one payment date; an approver makes its ISO 20022 `pain.001` or CSV bank file, then marks it sent to the bank
@@ -77,6 +78,7 @@ Every extracted value points to the line it came from on the page. If the system
 **Working as a team**
 - Notes on each invoice, kept in its audit log; `@name` mentions a colleague, who sees it on their Inbox
 - An admin adds reviewers, sets their role and approval limit, and disables people who leave, in the app
+- Approval rules on top of the limit: by amount band, currency and supplier, one approver or two in order (never the same person twice); a hand-over lets someone approve for a person who is away, recorded as on their behalf; an invoice waiting more than `APPROVAL_REMINDER_DAYS` gets one reminder note mentioning who has to act
 - Several clean invoices can be approved at once; each one still passes the approval limit and four-eyes rule, and one with an error has to be opened
 - A watched inbox folder (a subfolder per sender) and, when credentials are set, a mailbox: their files are read like uploads, with the sender recorded
 - Supplier files: each supplier's invoices, approved bank details and their history, usual amounts, currencies and the labels supplier memory has learned
@@ -264,6 +266,7 @@ Copy `.env.example` to `.env`. The `.env` file is never committed.
 | `MAX_UPLOAD_MB`, `MAX_PAGES`, `MAX_SHEET_ROWS` | upload limits |
 | `AUTH_SECRET` | signs reviewer sessions; set a long random value outside local use |
 | `REQUIRE_LOGIN` | `true` by default; corrections, approvals and payment files need a signed-in reviewer |
+| `APPROVAL_REMINDER_DAYS` | an invoice waiting longer than this gets a reminder note (default 3) |
 | `APPROVAL_LIMIT` | invoices at or above this total need an approver (default 10000) |
 | `SUPPLIER_MEMORY` | learn labels from corrections (default `true`) |
 | `TALLY_VDS_LEDGER`, `TALLY_TDS_LEDGER` | the ledgers withheld VAT and tax are posted to |
@@ -277,7 +280,7 @@ Copy `.env.example` to `.env`. The `.env` file is never committed.
 
 ## Tests
 
-- `make test` runs **321 tests** against a real PostgreSQL, with Celery tasks run inline
+- `make test` runs **329 tests** against a real PostgreSQL, with Celery tasks run inline
 - They cover file checks, OCR fallbacks, spreadsheet parsing, extraction and grounding, every validation rule at its tolerance, duplicates, reconciliation, the API, corrections and audit, reprocessing failed pages, recovery of stuck jobs and broken LLM answers
 - And the review side: sign-in and roles, the approval limit and four-eyes rule, supplier memory, changed bank details, ledger and invoice-list sheets, purchase order matching, and payment files checked against the pain.001 structure
 - And the product around it: Bangladeshi amounts, Bangla digits, BIN and Mushak 6.3 checks, supplier files, what is due, payment runs from plan to bank confirmation, the payment state machine and its hash-chained log, two requests at once, migration up and down with old data, Tally and CSV export that balances, notes with mentions, people and personal limits, the inbox folder and mailbox, and bulk approval under the same rules
