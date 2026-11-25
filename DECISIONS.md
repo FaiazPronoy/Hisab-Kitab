@@ -143,3 +143,13 @@ Bulk approval calls the same `approve_one` function as a single approval, invoic
 ## 31. Inbox import as an upload
 
 Files from the watched folder or a mailbox go through the same storage, type checks and hash de-duplication as an upload; only the source and sender are recorded. A file younger than five seconds is left for the next scan, so a half-copied PDF is never read.
+
+## 32. Paid means the bank confirmed it
+
+Context: a payment run went from bank file to paid with one button, and every invoice in the file used its invoice number as the bank reference. Two suppliers can share an invoice number, so a bank statement could never be matched back with certainty, and "paid" only meant that someone clicked.
+
+Decision: one payment item per invoice in a bank file, with its own `EndToEndId` (`HK` and the item's id in hex, 34 characters of letters and digits, inside the 1 to 35 characters and the Latin character set that the EPC SEPA credit transfer guidelines allow). The item moves through a small state machine in one module (`pipeline/payment_state.py`); every move locks the row and writes an event in the same transaction. `paid_at` is set only on confirmation. The event log is append-only in the database and chained with SHA-256.
+
+Rejected: keeping `paid` as a run status (it describes a click, not the bank); a separate audit service (one table and a trigger do it in the same transaction); a Merkle tree (a linear chain is enough to find the first changed row, and simpler to explain).
+
+Trade-off: until bank statements are reconciled (next step), an approver who did not make the file confirms by hand, with a reason that is kept. The chain proves that history was not edited after the fact; it does not stop someone with database owner rights from disabling the trigger and rewriting the whole chain, which needs the hash to be kept outside the database as well.

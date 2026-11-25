@@ -15,6 +15,9 @@ erDiagram
   reconciliation_runs ||--o{ reconciliation_items : has
   payment_batches ||--o{ invoices : pays
   payment_runs ||--o{ invoices : plans
+  payment_batches ||--o{ payment_items : holds
+  invoices ||--o{ payment_items : paid_by
+  payment_items ||--o{ payment_events : history
   invoices ||--o{ invoice_notes : has
 
   documents {
@@ -147,11 +150,40 @@ erDiagram
     uuid id PK
     text name
     date planned_date
-    text status "draft, file_made or paid"
+    text status "draft, then from its items: file_made, sent, partly_confirmed, confirmed, needs_attention, cancelled"
     text created_by
     uuid batch_id "the bank file it produced"
     text paid_by
     timestamptz paid_at
+  }
+  payment_items {
+    uuid id PK
+    uuid batch_id FK
+    uuid run_id FK
+    uuid invoice_id FK
+    text end_to_end_id UK "HK and 32 hex digits, 34 characters"
+    numeric amount
+    text currency
+    text status "file_created, sent, confirmed, failed, exception, returned, cancelled"
+    text source "bank_file, legacy_manual, legacy_file"
+    text created_by "who made the bank file"
+    timestamptz sent_at
+    timestamptz confirmed_at
+    timestamptz failed_at
+  }
+  payment_events {
+    bigint id PK
+    uuid payment_item_id FK
+    text event_type
+    text from_state
+    text to_state
+    text actor_name
+    text source
+    text reason
+    jsonb payload
+    timestamptz created_at
+    text prev_hash
+    text event_hash UK "SHA-256"
   }
   invoice_notes {
     int id PK
@@ -184,3 +216,10 @@ Also `jobs`, `processing_events` (stage timeline per document and page), `failed
 - GIN on `invoices.search_tsv` and `pages.tsv`
 - trigram GIN on `supplier_norm` and `invoice_number_norm`
 - HNSW (`vector_cosine_ops`) on `invoices.embedding`
+
+## Payments
+
+- `payment_items` has a partial unique index `ux_payment_items_active_invoice` on `invoice_id` where the status is `file_created`, `sent`, `exception` or `confirmed`, so an invoice can never have two live payments. A failed, cancelled or returned payment frees the invoice to be planned again.
+- `payment_events` is append-only: a trigger raises on `UPDATE`, `DELETE` and `TRUNCATE`. Each row stores `prev_hash` and `event_hash = SHA-256(canonical JSON of the row + prev_hash)`; the first row's `prev_hash` is 64 zeros. Writers take `pg_advisory_xact_lock` before reading the last hash, so the chain never forks.
+- `invoices.paid_at` is set only when a payment item becomes `confirmed`, and cleared when it is `returned`.
+- Migration 0007 turns every invoice already in a bank file into one payment item: `confirmed` with source `legacy_manual` if the old button marked it paid, otherwise `file_created` with source `legacy_file`. Runs marked `paid` become `confirmed`. Downgrading turns them back.

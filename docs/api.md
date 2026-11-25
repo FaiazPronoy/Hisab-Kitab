@@ -38,11 +38,16 @@ Corrections, approvals, role changes and payment files also need a signed-in rev
 | POST | `/demo/load` | loads the demo batch in the background (202); 409 while a load is running |
 | GET | `/suppliers` | supplier directory: invoices, invoices waiting, unpaid, totals per currency, bank accounts, changed bank details first. `q` filters by name |
 | GET | `/suppliers/{key}` | one supplier: bank accounts with first and last seen, approved or changed; usual amounts per currency from approved invoices; learned labels and aliases; invoices |
-| GET | `/payables` | unpaid invoices grouped as `overdue`, `this_week` (due within 7 days), `later` and `no_due_date`, each with totals per currency. `today` overrides the date |
+| GET | `/payables` | unpaid invoices grouped as `overdue`, `this_week` (due within 7 days), `later` and `no_due_date`, plus `awaiting_bank` (sent, not yet confirmed) and `credits`, each with totals per currency; `net` takes the credit notes off; a likely copy is listed with `duplicate_of` and left out of every total. `today` overrides the date |
 | GET, POST | `/payment-runs` | list runs; plan one from approved invoices: `{planned_date, invoice_ids, name}` (409 if an invoice is not approved, already paid or in another open run) |
 | GET, PATCH, DELETE | `/payment-runs/{id}` | one run with its invoices; change a planned run `{planned_date, name, add, remove}`; drop a planned run |
 | POST | `/payment-runs/{id}/file` | approver only. `{format: pain001 or csv}` makes the bank file dated the planned day, with the same checks as `/payments/batches` |
-| POST | `/payment-runs/{id}/paid` | approver only, after the file is made. Marks every invoice in the run paid and writes it to each audit log |
+| POST | `/payment-runs/{id}/sent` | approver only, after the file is made. Moves every payment in the file to `sent`; nothing is paid yet. 409 if there is no file or it was sent already |
+| GET | `/payment-runs/{id}` | also lists `items`: one payment per invoice with `end_to_end_id`, `status` and its times |
+| GET | `/payment-items/{id}`, `/payment-items/{id}/timeline` | one payment, and every state change of it from the event log |
+| POST | `/payment-items/{id}/confirm` | approver only, `{reason}` of at least 10 characters. A manual override for proof from the bank; 403 for whoever made the bank file, 409 unless the payment is `sent` or `exception` |
+| POST | `/payment-items/{id}/fail`, `/return`, `/cancel` | approver only, `{reason}`. Allowed moves: sent or exception to failed, confirmed to returned, in the file to cancelled; anything else is 409 |
+| GET | `/payment-events/verify` | approver only. Walks the hash chain of the payment history: `{ok, checked, broken_at, why}` |
 | GET | `/exports/accounting` | `format=csv` or `tally`, `status=approved, paid or all`, `date_from`, `date_to`. See [accounting-export.md](accounting-export.md) |
 | GET, POST | `/invoices/{id}/notes` | the note thread on an invoice; `{body}` adds a note, `@username` mentions a colleague. Each note is also an audit row |
 | GET | `/notes/mentions` | notes that mention the signed-in reviewer |

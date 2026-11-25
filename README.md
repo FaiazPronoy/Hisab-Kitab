@@ -16,7 +16,7 @@ Every extracted value points to the line it came from on the page. If the system
 |---|---|
 | ![Review workstation: a value boxed on the page image, an invoice stopped for new bank details](docs/images/workstation.png) | ![Sign in: a Mushak 6.3 invoice filed in a manila folder](docs/images/sign-in.png) |
 | ![Inbox: the review pile with the worst problem boxed on the top invoice](docs/images/inbox.png) | ![What is due, grouped by due date with totals per currency](docs/images/due.png) |
-| ![Payment runs from plan to bank file to paid](docs/images/payments.png) | ![A supplier file with its bank details history](docs/images/supplier.png) |
+| ![Payment runs from plan to bank file to confirmed by the bank](docs/images/payments.png) | ![A supplier file with its bank details history](docs/images/supplier.png) |
 
 ---
 
@@ -62,7 +62,9 @@ Every extracted value points to the line it came from on the page. If the system
 **Knowing what is due and paying it**
 - What is due: every unpaid invoice as overdue, due in the next seven days, due later or with no due date, with totals per currency
 - Credit notes are listed apart and taken off what is owed; an invoice read twice (a PDF and a register row, or a flagged duplicate) is shown once in the totals, with a link to the copy
-- Payment runs: approved invoices grouped for one payment date; an approver makes its ISO 20022 `pain.001` or CSV bank file, then marks the run paid
+- Payment runs: approved invoices grouped for one payment date; an approver makes its ISO 20022 `pain.001` or CSV bank file, then marks it sent to the bank
+- Paid means the bank confirmed it: each invoice in a bank file is one payment with its own `EndToEndId`, moving from in the file to sent, confirmed, failed, returned or exception. Only a confirmed payment sets the invoice paid; a returned one puts it back in What is due. An approver can confirm by hand with a written reason, but never a payment in a file they made
+- Every payment state change is written to an append-only log the database refuses to edit, chained with SHA-256 so a changed or removed entry is found
 - An invoice in a bank file is locked, so it cannot be changed or paid twice
 - Export approved and paid invoices to CSV or to Tally XML vouchers (purchase, payment and debit note), [field mapping here](docs/accounting-export.md)
 
@@ -261,10 +263,10 @@ Copy `.env.example` to `.env`. The `.env` file is never committed.
 
 ## Tests
 
-- `make test` runs **243 tests** against a real PostgreSQL, with Celery tasks run inline
+- `make test` runs **262 tests** against a real PostgreSQL, with Celery tasks run inline
 - They cover file checks, OCR fallbacks, spreadsheet parsing, extraction and grounding, every validation rule at its tolerance, duplicates, reconciliation, the API, corrections and audit, reprocessing failed pages, recovery of stuck jobs and broken LLM answers
 - And the review side: sign-in and roles, the approval limit and four-eyes rule, supplier memory, changed bank details, ledger and invoice-list sheets, purchase order matching, and payment files checked against the pain.001 structure
-- And the product around it: Bangladeshi amounts, Bangla digits, BIN and Mushak 6.3 checks, supplier files, what is due, payment runs from plan to paid, Tally and CSV export that balances, notes with mentions, people and personal limits, the inbox folder and mailbox, and bulk approval under the same rules
+- And the product around it: Bangladeshi amounts, Bangla digits, BIN and Mushak 6.3 checks, supplier files, what is due, payment runs from plan to bank confirmation, the payment state machine and its hash-chained log, two requests at once, migration up and down with old data, Tally and CSV export that balances, notes with mentions, people and personal limits, the inbox folder and mailbox, and bulk approval under the same rules
 - GitHub Actions runs the tests, ruff and the web build on every push, then publishes the `api` and `web` images
 
 ---
