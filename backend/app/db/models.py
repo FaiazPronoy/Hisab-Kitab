@@ -110,6 +110,9 @@ class Invoice(Base):
     related_invoice_number: Mapped[str | None] = mapped_column(String(100))
     related_evidence: Mapped[dict | None] = mapped_column(JSONB)
     applied_to_invoice_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), index=True)
+    # payment terms as printed (Net 30, 2/10 Net 30) with their line, and the due date they give when none is printed
+    payment_terms: Mapped[dict | None] = mapped_column(JSONB)
+    terms_due_date: Mapped[date | None] = mapped_column(Date)
     approved_by: Mapped[str | None] = mapped_column(String(100))
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     payment_batch_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), index=True)

@@ -19,6 +19,7 @@ from app.api.routers.payments import build_batch
 from app.api.serialize import inv_summary
 from app.db.models import Correction, Document, Invoice, PaymentItem, PaymentRun, ValidationResult
 from app.pipeline import credit, payment_state
+from app.pipeline.extract import terms
 from app.db.session import get_db
 
 router = APIRouter(tags=["payment runs"])
@@ -119,14 +120,17 @@ def payables(today: date | None = None, db: Session = Depends(get_db)):
     out = {g: {"invoices": [], "totals": {}} for g in (*GROUPS, "credits", "awaiting_bank")}
     counted = defaultdict(list)
     for i in invs:
-        g = "credits" if is_credit(i) else "awaiting_bank" if i.id in at_bank else group_for(i.due_date, today)
+        due_on = i.due_date or i.terms_due_date  # printed, or worked out from the printed terms
+        g = "credits" if is_credit(i) else "awaiting_bank" if i.id in at_bank else group_for(due_on, today)
         run = runs.get(i.payment_run_id)
         dup = dups.get(i.id)
         # a credit note set against an open invoice is counted through that invoice's amount due
         if not dup and not (g == "credits" and i.applied_to_invoice_id):
             counted[g].append(i)
-        out[g]["invoices"].append({**inv_summary(i), "due_date": str(i.due_date) if i.due_date else None,
-                                   "days": (i.due_date - today).days if i.due_date else None,
+        out[g]["invoices"].append({**inv_summary(i), "due_date": str(due_on) if due_on else None,
+                                   "days": (due_on - today).days if due_on else None,
+                                   "due_from_terms": i.due_date is None and i.terms_due_date is not None,
+                                   "discount": terms.discount(i.invoice_date, i.total, i.payment_terms, today) if not is_credit(i) else None,
                                    "run": {"id": str(run.id), "name": run.name} if run else None,
                                    "duplicate_of": dup, "credit": g == "credits", "payment": at_bank.get(i.id),
                                    "amount_due": f"{due[i.id]:.2f}" if i.id in due else None,

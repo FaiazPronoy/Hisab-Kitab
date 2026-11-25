@@ -5,7 +5,7 @@ import re
 from datetime import date
 
 from app.core.config import validation_config
-from app.pipeline.extract import notes, prompts
+from app.pipeline.extract import notes, prompts, terms
 from app.pipeline.extract.grounding import (
     _extract_decimals, find_line, ground, parse_model_value, quote_score, suspicious,
 )
@@ -135,6 +135,7 @@ def extract_segment(db, pages, image_loader=None, force_vision: bool = False) ->
     result["bin"] = find_bin(lines)
     result["doc_type"] = notes.kind(lines, fields["invoice_number"].get("value_norm"), result["doc_type"])
     result["original"] = notes.find_original(lines) if result["doc_type"] in ("credit_note", "debit_note") else None
+    result["terms"] = terms.find(lines)
     return result
 
 

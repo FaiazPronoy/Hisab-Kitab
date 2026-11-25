@@ -61,6 +61,7 @@ def inv_detail(i: Invoice, corrections) -> dict:
         "supplier_bin": i.supplier_bin, "bin_evidence": i.bin_evidence, "supplier_key": i.supplier_norm,
         "related_invoice_number": i.related_invoice_number, "related_evidence": i.related_evidence,
         "applied_to_invoice_id": _s(i.applied_to_invoice_id),
+        "payment_terms": i.payment_terms, "terms_due_date": _s(i.terms_due_date),
         "approved_by": i.approved_by, "approved_at": i.approved_at.isoformat() if i.approved_at else None,
         "payment_batch_id": _s(i.payment_batch_id), "boundary_confidence": i.boundary_confidence,
         "subtotal": _m(i.subtotal), "tax": _m(i.tax), "discount": _m(i.discount), "shipping": _m(i.shipping),

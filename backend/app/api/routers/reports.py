@@ -34,7 +34,7 @@ def _open_items(db) -> list[Open]:
             continue  # this credit was used up when the invoice it was set against was paid
         amount = -abs(i.total) if is_credit(i) else i.total
         out.append(Open(i.supplier_name or "Unknown supplier", i.currency, Decimal(amount).quantize(Decimal("0.01")),
-                        i.due_date, i.invoice_date))
+                        i.due_date or i.terms_due_date, i.invoice_date))
     return out
 
 

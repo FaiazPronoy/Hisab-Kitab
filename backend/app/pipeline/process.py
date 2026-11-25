@@ -39,6 +39,7 @@ from app.pipeline.layout import build_lines, cells_to_lines
 from app.pipeline.ocr.run import ocr_image
 from app.pipeline.segment import segment
 from app.pipeline import credit
+from app.pipeline.extract import terms
 from app.pipeline.validate import duplicates, po, risk, routing, rules, three_way
 from app.storage.service import storage
 
@@ -451,6 +452,8 @@ def _save_invoice(db, doc, pages, result, **loc):
         inv.bank_account, inv.bank_evidence = result["bank"]["value"], result["bank"]
     if result.get("bin"):
         inv.supplier_bin, inv.bin_evidence = result["bin"]["value"][:20], result["bin"]
+    if result.get("terms"):
+        inv.payment_terms = result["terms"]
     if result.get("original"):
         inv.related_invoice_number, inv.related_evidence = result["original"]["value"][:100], result["original"]
     db.add(inv)
@@ -485,6 +488,8 @@ def revalidate(db, inv: Invoice, pages_failed: int = 0):
     for v in list(inv.findings):
         db.delete(v)
     db.flush()
+    # a due date from the printed terms, only where none is printed; kept apart from read values
+    inv.terms_due_date = None if inv.due_date else terms.due_from_terms(inv.invoice_date, inv.payment_terms)
     if inv.document.role in ("ledger", "purchase_orders"):
         # payment records and purchase orders: reference data, never reviewed or approved
         inv.status = "ledger" if inv.document.role == "ledger" else "po"

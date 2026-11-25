@@ -199,7 +199,8 @@ def draw(c: canvas.Canvas, inv: dict, continued_from: int | None = None):
     c.setFont("Helvetica", 8)
     if inv.get("iban"):
         c.drawString(50, 74, f"Pay to IBAN: {inv['iban']}")
-    c.drawString(50, 60, "Thank you for your business. Payment within 30 days.")
+    # payment terms as printed; a test can ask for others, such as "2/10 Net 30"
+    c.drawString(50, 60, f"Thank you for your business. {inv.get('terms') or 'Payment within 30 days.'}")
     c.showPage()
 
 
