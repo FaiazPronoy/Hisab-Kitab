@@ -7,3 +7,7 @@ FAILED tests/integration/test_features.py::test_invoices_are_matched_to_purchase
 web tsc ok
 # pass 5
 # fail 0
+
+rerun 2026-11-25T11:15:29Z, same commit: 262 passed, 1 warning in 158.39s
+test_invoices_are_matched_to_purchase_orders alone: passed 4 of 4 runs
+Open: that test failed once in three full runs and the cause is not found yet; it is not weakened.
