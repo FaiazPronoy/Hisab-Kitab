@@ -6,6 +6,7 @@ import { use } from "react";
 import { api } from "@/lib/api";
 import { Empty, ErrorNote, Loading, Money, Note, PageTitle, Sheet, Status, linkCls } from "@/components/ui";
 import { fieldLabel, useLang } from "@/lib/i18n";
+import SupplierStatement from "@/components/SupplierStatement";
 import Withholding from "@/components/Withholding";
 
 type Bank = { account: string; kind: string; first_seen: string; last_seen: string; invoices: number; approved_invoices: number; approved_by: string[];
@@ -83,6 +84,7 @@ export default function SupplierFile({ params }: { params: Promise<{ key: string
         </div>
       </div>
 
+      <SupplierStatement supplierKey={decodeURIComponent(key)} />
       <Sheet title={t("Invoices", "ইনভয়েস")} className="mt-6">
         <div className="overflow-x-auto">
           <table className="tbl min-w-[40rem] text-sm">
