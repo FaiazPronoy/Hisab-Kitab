@@ -42,6 +42,7 @@ const STATUS: Record<string, [string, string]> = {
   file_created: ["in bank file", "ব্যাংক ফাইলে"], sent: ["sent to bank", "ব্যাংকে পাঠানো"], confirmed: ["confirmed by bank", "ব্যাংক নিশ্চিত করেছে"],
   partly_confirmed: ["partly confirmed", "আংশিক নিশ্চিত"], needs_attention: ["needs attention", "দেখা দরকার"], exception: ["exception", "গরমিল"],
   returned: ["returned", "ফেরত এসেছে"], cancelled: ["cancelled", "বাতিল করা"],
+  suggested: ["suggested", "সম্ভাব্য"], unmatched: ["no payment", "পেমেন্ট নেই"], ignored: ["not ours", "আমাদের নয়"], resolved: ["settled by hand", "হাতে মীমাংসা"],
   overdue: ["overdue", "মেয়াদোত্তীর্ণ"], changed: ["changed", "বদলেছে"], unconfirmed: ["not confirmed", "নিশ্চিত নয়"],
 };
 export function statusLabel(value: string, lang: Lang) {
