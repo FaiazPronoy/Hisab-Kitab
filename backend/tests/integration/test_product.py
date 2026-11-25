@@ -171,7 +171,7 @@ def test_payables_group_unpaid_invoices_by_due_date(client, H, tmp_path):
     assert days == -7
 
 
-def test_payment_run_makes_one_bank_file_then_marks_paid(client, H, tmp_path):
+def test_payment_run_makes_one_bank_file_then_waits_for_the_bank(client, H, tmp_path):
     rng = random.Random(81)
     invs = [_approved(client, H, tmp_path, 810 + k, iban=generator.iban(rng), currency="EUR") for k in range(2)]
     ids = [i["id"] for i in invs]
@@ -180,21 +180,22 @@ def test_payment_run_makes_one_bank_file_then_marks_paid(client, H, tmp_path):
     # an invoice can sit in one open run only
     again = client.post("/api/v1/payment-runs", headers=H, json={"planned_date": "2026-12-02", "invoice_ids": ids[:1]})
     assert again.status_code == 409
-    # paid needs the bank file first
-    assert client.post(f"/api/v1/payment-runs/{run['id']}/paid", headers=H).status_code == 409
+    # sending needs the bank file first
+    assert client.post(f"/api/v1/payment-runs/{run['id']}/sent", headers=H).status_code == 409
     made = client.post(f"/api/v1/payment-runs/{run['id']}/file", headers=H, json={"format": "pain001"}).json()
     assert made["status"] == "file_made" and made["file"]["filename"].startswith("payments-2026-12-01")
     xml = client.get(f"/api/v1/payments/batches/{made['file']['id']}/file", headers=H).text
     assert xml.count("<CdtTrfTxInf>") == 2 and "<Dt>2026-12-01</Dt>" in xml
     # a run with its file cannot change
     assert client.patch(f"/api/v1/payment-runs/{run['id']}", headers=H, json={"remove": ids[:1]}).status_code == 409
-    paid = client.post(f"/api/v1/payment-runs/{run['id']}/paid", headers=H).json()
-    assert paid["status"] == "paid" and paid["paid_by"] == "api"
+    sent = client.post(f"/api/v1/payment-runs/{run['id']}/sent", headers=H).json()
+    assert sent["status"] == "sent"
+    # sent is not paid: the invoice waits for the bank and cannot be planned again
     inv = client.get(f"/api/v1/invoices/{ids[0]}", headers=H).json()
-    assert inv["paid"] is True
-    assert any(c["field"] == "payment" and c["new_value"] == "paid" for c in inv["corrections"])
-    # paid invoices leave what is due
+    assert inv["paid"] is False
+    assert any(c["field"] == "payment" and c["new_value"] == "sent" for c in inv["corrections"])
     due = client.get("/api/v1/payables", headers=H).json()
+    assert ids[0] in {i["id"] for i in due["awaiting_bank"]["invoices"]}
     assert ids[0] not in {i["id"] for g in ("overdue", "this_week", "later", "no_due_date") for i in due[g]["invoices"]}
 
 

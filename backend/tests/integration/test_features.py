@@ -232,8 +232,10 @@ def test_payment_file_has_one_block_per_currency():
     invs = [SimpleNamespace(id=uuid.uuid4(), invoice_number=f"N{k}", supplier_name="Sup\x07plier", total=Decimal(t),
                             currency=c, bank_account=generator.iban(rng).replace(" ", ""), due_date=None)
             for k, (t, c) in enumerate([("10.00", "EUR"), ("5.50", "GBP"), ("2.25", "EUR")])]
-    root = ET.fromstring(pay.pain001(invs, uuid.uuid4(), date(2026, 12, 1)))
+    refs = {i.id: f"HKTEST{k}" for k, i in enumerate(invs)}
+    root = ET.fromstring(pay.pain001(invs, uuid.uuid4(), date(2026, 12, 1), refs))
     ns = {"p": "urn:iso:std:iso:20022:tech:xsd:pain.001.001.09"}
+    assert sorted(e.text for e in root.iter(f"{{{ns['p']}}}EndToEndId")) == ["HKTEST0", "HKTEST1", "HKTEST2"]
     blocks = {b.find("p:CdtTrfTxInf/p:Amt/p:InstdAmt", ns).get("Ccy"): b.find("p:CtrlSum", ns).text
               for b in root.findall(".//p:PmtInf", ns)}
     assert blocks == {"EUR": "12.25", "GBP": "5.50"}

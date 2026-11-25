@@ -11,13 +11,14 @@ from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import Actor, get_actor
 from app.api.routers.payments import build_batch
 from app.api.serialize import inv_summary
-from app.db.models import Correction, Document, Invoice, PaymentRun, ValidationResult
+from app.db.models import Correction, Document, Invoice, PaymentItem, PaymentRun, ValidationResult
+from app.pipeline import payment_state
 from app.db.session import get_db
 
 router = APIRouter(tags=["payment runs"])
@@ -78,6 +79,17 @@ def duplicate_of(db, invs) -> dict:
     return out
 
 
+def awaiting_bank(db, invs) -> dict:
+    """invoice id -> its payment that was sent to the bank but not yet confirmed.
+    Such an invoice sits in its own group and cannot be planned again."""
+    ids = [i.id for i in invs]
+    if not ids:
+        return {}
+    rows = db.scalars(select(PaymentItem).where(PaymentItem.invoice_id.in_(ids), PaymentItem.status.in_(("sent", "exception"))))
+    return {p.invoice_id: {"id": str(p.id), "status": p.status, "end_to_end_id": p.end_to_end_id,
+                           "sent_at": p.sent_at.isoformat() if p.sent_at else None} for p in rows}
+
+
 def group_for(due: date | None, today: date) -> str:
     if due is None:
         return "no_due_date"
@@ -98,12 +110,13 @@ def payables(today: date | None = None, db: Session = Depends(get_db)):
     today = today or date.today()
     invs = db.scalars(_invoice_rows(db).where(Invoice.status.in_(UNPAID))
                       .order_by(Invoice.due_date.asc().nullslast(), Invoice.created_at)).all()
-    runs = {r.id: r for r in db.scalars(select(PaymentRun).where(PaymentRun.status != "paid"))}
+    runs = {r.id: r for r in db.scalars(select(PaymentRun).where(PaymentRun.status.not_in(("confirmed", "cancelled"))))}
     dups = duplicate_of(db, invs)
-    out = {g: {"invoices": [], "totals": {}} for g in (*GROUPS, "credits")}
+    at_bank = awaiting_bank(db, invs)
+    out = {g: {"invoices": [], "totals": {}} for g in (*GROUPS, "credits", "awaiting_bank")}
     counted = defaultdict(list)
     for i in invs:
-        g = "credits" if is_credit(i) else group_for(i.due_date, today)
+        g = "credits" if is_credit(i) else "awaiting_bank" if i.id in at_bank else group_for(i.due_date, today)
         run = runs.get(i.payment_run_id)
         dup = dups.get(i.id)
         if not dup:
@@ -111,7 +124,7 @@ def payables(today: date | None = None, db: Session = Depends(get_db)):
         out[g]["invoices"].append({**inv_summary(i), "due_date": str(i.due_date) if i.due_date else None,
                                    "days": (i.due_date - today).days if i.due_date else None,
                                    "run": {"id": str(run.id), "name": run.name} if run else None,
-                                   "duplicate_of": dup, "credit": g == "credits"})
+                                   "duplicate_of": dup, "credit": g == "credits", "payment": at_bank.get(i.id)})
     for g in out:
         out[g]["totals"] = _totals(counted[g])
     # what is owed once the open credit notes are taken off
@@ -145,7 +158,11 @@ def _run(db, run_id) -> PaymentRun:
 
 
 def _run_out(db, r: PaymentRun, detail: bool = False) -> dict:
-    invs = db.scalars(select(Invoice).where(Invoice.payment_run_id == r.id).order_by(Invoice.due_date.asc().nullslast())).all()
+    if r.batch_id:
+        invs = db.scalars(select(Invoice).join(PaymentItem, PaymentItem.invoice_id == Invoice.id)
+                          .where(PaymentItem.run_id == r.id).order_by(Invoice.due_date.asc().nullslast())).all()
+    else:
+        invs = db.scalars(select(Invoice).where(Invoice.payment_run_id == r.id).order_by(Invoice.due_date.asc().nullslast())).all()
     out = {"id": str(r.id), "name": r.name, "planned_date": str(r.planned_date), "status": r.status,
            "created_by": r.created_by, "created_at": r.created_at.isoformat() if r.created_at else None,
            "batch_id": str(r.batch_id) if r.batch_id else None, "paid_by": r.paid_by,
@@ -153,7 +170,18 @@ def _run_out(db, r: PaymentRun, detail: bool = False) -> dict:
     if detail:
         out["invoices"] = [{**inv_summary(i), "due_date": str(i.due_date) if i.due_date else None,
                             "bank_account": i.bank_account} for i in invs]
+        out["items"] = [item_out(p) for p in db.scalars(select(PaymentItem).where(PaymentItem.run_id == r.id)
+                                                        .order_by(PaymentItem.created_at, PaymentItem.id))]
     return out
+
+
+def item_out(p: PaymentItem) -> dict:
+    return {"id": str(p.id), "invoice_id": str(p.invoice_id), "run_id": str(p.run_id) if p.run_id else None,
+            "end_to_end_id": p.end_to_end_id, "amount": f"{p.amount:.2f}", "currency": p.currency,
+            "creditor_name": p.creditor_name, "status": p.status, "source": p.source, "created_by": p.created_by,
+            "sent_at": p.sent_at.isoformat() if p.sent_at else None,
+            "confirmed_at": p.confirmed_at.isoformat() if p.confirmed_at else None,
+            "failed_at": p.failed_at.isoformat() if p.failed_at else None}
 
 
 def _attach(db, r: PaymentRun, ids: list[uuid.UUID], actor: Actor):
@@ -237,26 +265,29 @@ def run_file(run_id: uuid.UUID, body: FileIn, db: Session = Depends(get_db), act
     invs = db.scalars(select(Invoice).where(Invoice.payment_run_id == r.id).order_by(Invoice.id).with_for_update()).all()
     if not invs:
         raise HTTPException(422, "The run has no invoices.")
-    b = build_batch(db, invs, body.format, r.planned_date, actor)
+    b = build_batch(db, invs, body.format, r.planned_date, actor, run_id=r.id)
     r.batch_id, r.status = b.id, "file_made"
     db.commit()
     return {**_run_out(db, r), "file": {"id": str(b.id), "filename": b.filename}}
 
 
-@router.post("/payment-runs/{run_id}/paid")
-def mark_paid(run_id: uuid.UUID, db: Session = Depends(get_db), actor: Actor = Depends(get_actor)):
+@router.post("/payment-runs/{run_id}/sent")
+def mark_sent(run_id: uuid.UUID, db: Session = Depends(get_db), actor: Actor = Depends(get_actor)):
+    """The approver has handed the bank file to the bank. Nothing is paid yet:
+    an invoice counts as paid only when its payment is confirmed."""
     if actor.role != "approver":
-        raise HTTPException(403, "Only an approver can mark a run paid.")
+        raise HTTPException(403, "Only an approver can mark a bank file as sent.")
     r = db.scalar(select(PaymentRun).where(PaymentRun.id == run_id).with_for_update())
     if not r:
         raise HTTPException(404, "Payment run not found.")
-    if r.status != "file_made":
-        raise HTTPException(409, "Make the bank file before marking the run paid." if r.status == "draft" else "This run is already paid.")
-    now = func.now()
-    r.status, r.paid_by, r.paid_at = "paid", actor.name, now
-    for i in db.scalars(select(Invoice).where(Invoice.payment_run_id == r.id)):
-        i.paid_at = now
-        db.add(Correction(invoice_id=i.id, field="payment", new_value="paid", reason=r.name, corrected_by=actor.name))
+    if r.status == "draft":
+        raise HTTPException(409, "Make the bank file before marking it sent.")
+    ids = list(db.scalars(select(PaymentItem.id).where(PaymentItem.run_id == r.id, PaymentItem.status == "file_created")
+                          .order_by(PaymentItem.id)))
+    if not ids:
+        raise HTTPException(409, "This bank file was already sent.")
+    for item_id in ids:
+        payment_state.move(db, item_id, "sent", actor.name, actor.user_id, "manual", "bank file handed to the bank")
     db.commit()
     db.refresh(r)
     return _run_out(db, r)

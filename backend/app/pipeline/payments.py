@@ -45,8 +45,10 @@ def _txt(v, n: int = 140) -> str:
     return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", str(v or ""))[:n]
 
 
-def pain001(invoices, batch_id: uuid.UUID, execution: date) -> str:
-    """One PmtInf block per currency, so each CtrlSum adds up amounts in one currency."""
+def pain001(invoices, batch_id: uuid.UUID, execution: date, refs: dict) -> str:
+    """One PmtInf block per currency, so each CtrlSum adds up amounts in one currency.
+    refs maps each invoice id to its payment's EndToEndId; the invoice number
+    stays in the remittance information, where the supplier reads it."""
     s = get_settings()
     by_ccy: dict[str, list] = {}
     for inv in invoices:
@@ -77,7 +79,7 @@ def pain001(invoices, batch_id: uuid.UUID, execution: date) -> str:
             tx = _sub(pmt, f"{{{NS}}}CdtTrfTxInf")
             ids = _sub(tx, f"{{{NS}}}PmtId")
             _sub(ids, f"{{{NS}}}InstrId", f"{batch_id.hex[:28]}-{k}")
-            _sub(ids, f"{{{NS}}}EndToEndId", _txt(inv.invoice_number or inv.id, 35))
+            _sub(ids, f"{{{NS}}}EndToEndId", refs[inv.id])
             _sub(_sub(tx, f"{{{NS}}}Amt"), f"{{{NS}}}InstdAmt", f"{_amount(inv):.2f}", Ccy=ccy)
             _sub(_sub(tx, f"{{{NS}}}Cdtr"), f"{{{NS}}}Nm", _txt(inv.supplier_name or "Unknown"))
             _sub(_sub(_sub(tx, f"{{{NS}}}CdtrAcct"), f"{{{NS}}}Id"), f"{{{NS}}}IBAN", inv.bank_account)
@@ -86,14 +88,14 @@ def pain001(invoices, batch_id: uuid.UUID, execution: date) -> str:
     return '<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(root, encoding="unicode") + "\n"
 
 
-def to_csv(invoices) -> str:
+def to_csv(invoices, refs: dict) -> str:
     buf = io.StringIO()
     w = csv.writer(buf, lineterminator="\n")
-    w.writerow(["supplier", "invoice_number", "due_date", "amount", "currency", "account", "reference"])
+    w.writerow(["supplier", "invoice_number", "due_date", "amount", "currency", "account", "reference", "end_to_end_id"])
     for inv in invoices:
         # a leading = + - @ would run as a formula in a spreadsheet
         safe = [("'" + v if isinstance(v, str) and v[:1] in ("=", "+", "-", "@", "\t", "\r") else v) for v in (
             inv.supplier_name or "", inv.invoice_number or "", inv.due_date.isoformat() if inv.due_date else "",
-            f"{_amount(inv):.2f}", inv.currency, inv.bank_account, f"Invoice {inv.invoice_number or ''}".strip())]
+            f"{_amount(inv):.2f}", inv.currency, inv.bank_account, f"Invoice {inv.invoice_number or ''}".strip(), refs[inv.id])]
         w.writerow(safe)
     return buf.getvalue()

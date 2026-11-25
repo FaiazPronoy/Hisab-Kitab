@@ -4,8 +4,8 @@ from decimal import Decimal
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
-    BigInteger, Boolean, Date, DateTime, Float, ForeignKey, Index, Integer,
-    Numeric, String, Text, func, text,
+    DDL, BigInteger, Boolean, Date, DateTime, Float, ForeignKey, Index, Integer,
+    Numeric, String, Text, event, func, text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -357,12 +357,83 @@ class PaymentRun(Base):
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
     name: Mapped[str] = mapped_column(String(120))
     planned_date: Mapped[date] = mapped_column(Date)
-    status: Mapped[str] = mapped_column(String(20), default="draft")  # draft | file_made | paid
+    # draft before the bank file; afterwards derived from its payment items:
+    # file_made | sent | partly_confirmed | confirmed | needs_attention | cancelled
+    status: Mapped[str] = mapped_column(String(20), default="draft")
     created_by: Mapped[str] = mapped_column(String(100))
     batch_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     paid_by: Mapped[str | None] = mapped_column(String(100))
     paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PaymentItem(Base):
+    """One invoice inside one bank file. Its status follows the bank, not a
+    button: see app/pipeline/payment_state.py for the allowed moves."""
+    __tablename__ = "payment_items"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    batch_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("payment_batches.id"), index=True)
+    run_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("payment_runs.id"), index=True)
+    invoice_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("invoices.id"), index=True)
+    # written into the bank file, sent back unchanged on the statement (ISO 20022 Max35Text)
+    end_to_end_id: Mapped[str] = mapped_column(String(35), unique=True)
+    amount: Mapped[Decimal] = mapped_column(Money)
+    currency: Mapped[str] = mapped_column(String(3))
+    creditor_name: Mapped[str | None] = mapped_column(String(140))
+    creditor_account: Mapped[str | None] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(20), default="file_created")
+    source: Mapped[str] = mapped_column(String(30), default="bank_file")  # bank_file | legacy_manual | legacy_file
+    created_by: Mapped[str | None] = mapped_column(String(100))  # who made the bank file (four-eyes)
+    created_by_id: Mapped[int | None] = mapped_column(Integer)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    failed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        # an invoice can have only one payment that is still on its way or done
+        Index("ux_payment_items_active_invoice", "invoice_id", unique=True,
+              postgresql_where=text("status IN ('file_created', 'sent', 'exception', 'confirmed')")),
+    )
+
+
+class PaymentEvent(Base):
+    """Append-only history of every payment state change. Each row carries the
+    hash of the one before it, so a changed or removed row breaks the chain."""
+    __tablename__ = "payment_events"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    payment_item_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("payment_items.id"), index=True)
+    run_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), index=True)
+    event_type: Mapped[str] = mapped_column(String(40))
+    from_state: Mapped[str | None] = mapped_column(String(20))
+    to_state: Mapped[str] = mapped_column(String(20))
+    actor_id: Mapped[int | None] = mapped_column(Integer)
+    actor_name: Mapped[str] = mapped_column(String(100))
+    source: Mapped[str] = mapped_column(String(30))
+    reason: Mapped[str | None] = mapped_column(Text)
+    payload: Mapped[dict | None] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    prev_hash: Mapped[str] = mapped_column(String(64))
+    event_hash: Mapped[str] = mapped_column(String(64), unique=True)
+
+
+# the database itself refuses to change or delete a payment event
+PAYMENT_EVENTS_APPEND_ONLY = DDL("""
+CREATE OR REPLACE FUNCTION payment_events_append_only() RETURNS trigger AS $$
+BEGIN
+  RAISE EXCEPTION 'payment_events is append-only: %% is not allowed', TG_OP;
+END;
+$$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS payment_events_no_change ON payment_events;
+CREATE TRIGGER payment_events_no_change BEFORE UPDATE OR DELETE ON payment_events
+  FOR EACH ROW EXECUTE FUNCTION payment_events_append_only();
+DROP TRIGGER IF EXISTS payment_events_no_truncate ON payment_events;
+CREATE TRIGGER payment_events_no_truncate BEFORE TRUNCATE ON payment_events
+  FOR EACH STATEMENT EXECUTE FUNCTION payment_events_append_only();
+""")
+event.listen(PaymentEvent.__table__, "after_create", PAYMENT_EVENTS_APPEND_ONLY)
 
 
 Index("ix_pages_tsv", Page.tsv, postgresql_using="gin")

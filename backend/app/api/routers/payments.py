@@ -11,8 +11,9 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import Actor, get_actor
 from app.api.serialize import inv_summary
-from app.db.models import Correction, Document, Invoice, PaymentBatch
+from app.db.models import Correction, Document, Invoice, PaymentBatch, PaymentItem
 from app.db.session import get_db
+from app.pipeline import payment_state
 from app.pipeline import payments as pay
 from app.pipeline.extract.bank import iban_ok, mask
 
@@ -41,17 +42,27 @@ def _out(b: PaymentBatch) -> dict:
             "filename": b.filename, "created_by": b.created_by, "created_at": b.created_at.isoformat()}
 
 
-def build_batch(db, invs: list[Invoice], fmt: str, when: date, actor: Actor) -> PaymentBatch:
-    """Checks the invoices, writes the bank file and links each invoice to it.
+def build_batch(db, invs: list[Invoice], fmt: str, when: date, actor: Actor, run_id=None) -> PaymentBatch:
+    """Checks the invoices, makes one payment item per invoice, writes the bank
+    file with each item's EndToEndId and links each invoice to it.
     The caller holds the row locks and commits."""
-    bad = [i.invoice_number or str(i.id)[:8] for i in invs if i.status != "approved" or i.payment_batch_id]
+    bad = [i.invoice_number or str(i.id)[:8] for i in invs if i.status != "approved" or i.payment_batch_id or i.paid_at]
     if bad:
         raise HTTPException(409, f"Not approved or already paid: {', '.join(bad)}.")
     issues = pay.problems(invs, fmt)
     if issues:
         raise HTTPException(422, "; ".join(issues))
     batch_id = uuid.uuid4()
-    content = pay.pain001(invs, batch_id, when) if fmt == "pain001" else pay.to_csv(invs)
+    items = []
+    for i in invs:
+        item_id = uuid.uuid4()
+        items.append(PaymentItem(id=item_id, batch_id=batch_id, run_id=run_id, invoice_id=i.id,
+                                 end_to_end_id=payment_state.end_to_end_id(item_id),
+                                 amount=abs(i.total).quantize(Decimal("0.01")), currency=i.currency,
+                                 creditor_name=(i.supplier_name or "")[:140] or None, creditor_account=i.bank_account,
+                                 status="file_created", source="bank_file", created_by=actor.name, created_by_id=actor.user_id))
+    refs = {it.invoice_id: it.end_to_end_id for it in items}
+    content = pay.pain001(invs, batch_id, when, refs) if fmt == "pain001" else pay.to_csv(invs, refs)
     sums = defaultdict(Decimal)
     for i in invs:
         sums[i.currency] += abs(i.total).quantize(Decimal("0.01"))
@@ -60,10 +71,16 @@ def build_batch(db, invs: list[Invoice], fmt: str, when: date, actor: Actor) -> 
     b = PaymentBatch(id=batch_id, created_by=actor.name, format=fmt, invoice_count=len(invs),
                      totals=totals, filename=f"payments-{when.isoformat()}-{batch_id.hex[:6]}.{ext}", content=content)
     db.add(b)
+    db.flush()
     for i in invs:
         i.payment_batch_id = batch_id
         db.add(Correction(invoice_id=i.id, field="payment", new_value=b.filename, reason="payment file",
                           corrected_by=actor.name))
+    db.add_all(items)
+    db.flush()
+    for it in items:
+        payment_state.append_event(db, it, "payment_file_created", None, "file_created", actor.name, actor.user_id,
+                                   "bank_file", payload={"file": b.filename, "format": fmt})
     return b
 
 
