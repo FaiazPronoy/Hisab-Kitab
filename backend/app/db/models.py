@@ -483,6 +483,49 @@ class BankStatementLine(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class PurchaseOrderLine(Base):
+    """One ordered item: how many and at what price, for the three-way match."""
+    __tablename__ = "purchase_order_lines"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    po_key: Mapped[str] = mapped_column(String(100), index=True)  # letters and digits only, upper case
+    po_number: Mapped[str] = mapped_column(String(100))
+    supplier_name: Mapped[str | None] = mapped_column(String(255))
+    description: Mapped[str] = mapped_column(Text)
+    quantity: Mapped[Decimal] = mapped_column(Money)
+    unit_price: Mapped[Decimal | None] = mapped_column(Money)
+    currency: Mapped[str | None] = mapped_column(String(3))
+    source: Mapped[str] = mapped_column(String(160))  # file and row it came from, or "entered by <name>"
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class GoodsReceipt(Base):
+    """A goods received note: what arrived at the warehouse against a purchase order."""
+    __tablename__ = "goods_receipts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    grn_number: Mapped[str] = mapped_column(String(100))
+    po_key: Mapped[str] = mapped_column(String(100), index=True)
+    po_number: Mapped[str] = mapped_column(String(100))
+    supplier_name: Mapped[str | None] = mapped_column(String(255))
+    received_on: Mapped[date | None] = mapped_column(Date)
+    source: Mapped[str] = mapped_column(String(160))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    lines: Mapped[list["GoodsReceiptLine"]] = relationship(cascade="all, delete-orphan")
+
+    __table_args__ = (Index("ux_goods_receipts_number", "grn_number", "po_key", unique=True),)
+
+
+class GoodsReceiptLine(Base):
+    __tablename__ = "goods_receipt_lines"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    grn_id: Mapped[int] = mapped_column(ForeignKey("goods_receipts.id", ondelete="CASCADE"), index=True)
+    description: Mapped[str] = mapped_column(Text)
+    quantity: Mapped[Decimal] = mapped_column(Money)
+
+
 # the database itself refuses to change or delete a payment event
 PAYMENT_EVENTS_APPEND_ONLY = DDL("""
 CREATE OR REPLACE FUNCTION payment_events_append_only() RETURNS trigger AS $$

@@ -38,7 +38,7 @@ except ImportError:
 from app.pipeline.layout import build_lines, cells_to_lines
 from app.pipeline.ocr.run import ocr_image
 from app.pipeline.segment import segment
-from app.pipeline.validate import duplicates, po, risk, routing, rules
+from app.pipeline.validate import duplicates, po, risk, routing, rules, three_way
 from app.storage.service import storage
 
 logger = logging.getLogger(__name__)
@@ -495,6 +495,7 @@ def revalidate(db, inv: Invoice, pages_failed: int = 0):
     findings += duplicates.find(db, inv)
     findings += risk.find(db, inv)
     findings += po.find(db, inv)
+    findings += three_way.find(db, inv)
     for f in findings:
         db.add(ValidationResult(invoice_id=inv.id, rule_code=f["rule_code"], severity=f["severity"], field=f["field"],
                                 message=f["message"], expected=f["expected"], actual=f["actual"],

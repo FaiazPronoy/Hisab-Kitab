@@ -11,7 +11,7 @@ from sqlalchemy import text
 from app.api.deps import require_key
 from app.api.routers import auth as auth_router
 from app.api.routers import (
-    bank, documents, exports, invoices, metrics, notes, payment_items, payments, payruns, reconcile, reports, search, suppliers, system,
+    bank, documents, exports, invoices, metrics, notes, payment_items, payments, payruns, procurement, reconcile, reports, search, suppliers, system,
     users,
 )
 from app.core.config import get_settings
@@ -42,7 +42,7 @@ app.add_middleware(CORSMiddleware, allow_origins=s.cors_list, allow_methods=["*"
 
 auth = [Depends(require_key)]
 for r in (auth_router.router, invoices.router, search.router, reconcile.router, metrics.router, payments.router,
-          system.router, suppliers.router, payruns.router, payment_items.router, bank.router, reports.router, exports.router, notes.router, users.router):
+          system.router, suppliers.router, payruns.router, payment_items.router, bank.router, reports.router, procurement.router, exports.router, notes.router, users.router):
     app.include_router(r, prefix="/api/v1", dependencies=auth)
 app.include_router(documents.router, prefix="/api/v1")
 

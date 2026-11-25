@@ -59,6 +59,13 @@ po:
   supplier_min: 85
   over_abs: 0.05
 
+# three-way match (app/pipeline/validate/three_way.py): invoice, PO lines, goods received
+three_way:
+  description_min: 80   # an invoice line and a PO or receipt line are the same item at this similarity (0 to 100)
+  price_pct: 0.0        # billed unit price may exceed the PO price by this fraction
+  price_abs: 0.01       # ... plus this much, for rounding on the printed price
+  qty_abs: 0            # billed quantity may exceed received quantity by this much
+
 # Bangladesh VAT (app/pipeline/validate/rules.py). The VAT Act 2012 sets 15%
 # as the standard rate; 10%, 7.5% and 5% are the reduced rates.
 bangladesh:
