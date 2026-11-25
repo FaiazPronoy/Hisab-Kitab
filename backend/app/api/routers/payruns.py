@@ -18,7 +18,7 @@ from app.api.deps import Actor, get_actor
 from app.api.routers.payments import build_batch
 from app.api.serialize import inv_summary
 from app.db.models import Correction, Document, Invoice, PaymentItem, PaymentRun, ValidationResult
-from app.pipeline import payment_state
+from app.pipeline import credit, payment_state
 from app.db.session import get_db
 
 router = APIRouter(tags=["payment runs"])
@@ -37,12 +37,13 @@ def is_credit(i: Invoice) -> bool:
     return i.doc_type == "credit_note" or (i.total is not None and i.total < 0)
 
 
-def _totals(invs) -> dict[str, str]:
-    """Signed sums per currency: a credit note counts as a negative amount."""
+def _totals(invs, due: dict | None = None) -> dict[str, str]:
+    """Signed sums per currency: a credit note counts as a negative amount, and an
+    invoice with credit notes set against it counts what is still due on it."""
     sums: dict[str, Decimal] = defaultdict(Decimal)
     for i in invs:
         if i.total is not None and i.currency:
-            sums[i.currency] += -abs(i.total) if is_credit(i) else i.total
+            sums[i.currency] += -abs(i.total) if is_credit(i) else (due or {}).get(i.id, i.total)
     return {c: f"{v:.2f}" for c, v in sorted(sums.items())}
 
 
@@ -113,24 +114,56 @@ def payables(today: date | None = None, db: Session = Depends(get_db)):
     runs = {r.id: r for r in db.scalars(select(PaymentRun).where(PaymentRun.status.not_in(("confirmed", "cancelled"))))}
     dups = duplicate_of(db, invs)
     at_bank = awaiting_bank(db, invs)
+    credits_on = credit.applied(db, [i.id for i in invs])
+    due = {i.id: credit.amount_due(i, credits_on[i.id]) for i in invs if credits_on.get(i.id)}
     out = {g: {"invoices": [], "totals": {}} for g in (*GROUPS, "credits", "awaiting_bank")}
     counted = defaultdict(list)
     for i in invs:
         g = "credits" if is_credit(i) else "awaiting_bank" if i.id in at_bank else group_for(i.due_date, today)
         run = runs.get(i.payment_run_id)
         dup = dups.get(i.id)
-        if not dup:
+        # a credit note set against an open invoice is counted through that invoice's amount due
+        if not dup and not (g == "credits" and i.applied_to_invoice_id):
             counted[g].append(i)
         out[g]["invoices"].append({**inv_summary(i), "due_date": str(i.due_date) if i.due_date else None,
                                    "days": (i.due_date - today).days if i.due_date else None,
                                    "run": {"id": str(run.id), "name": run.name} if run else None,
-                                   "duplicate_of": dup, "credit": g == "credits", "payment": at_bank.get(i.id)})
+                                   "duplicate_of": dup, "credit": g == "credits", "payment": at_bank.get(i.id),
+                                   "amount_due": f"{due[i.id]:.2f}" if i.id in due else None,
+                                   "credits_applied": [{"id": str(c.id), "invoice_number": c.invoice_number, "total": f"{abs(c.total or 0):.2f}"}
+                                                       for c in credits_on.get(i.id, [])],
+                                   "applied_to_invoice_id": str(i.applied_to_invoice_id) if i.applied_to_invoice_id else None})
     for g in out:
-        out[g]["totals"] = _totals(counted[g])
+        out[g]["totals"] = _totals(counted[g], due)
     # what is owed once the open credit notes are taken off
-    out["net"] = _totals([i for g in out if g != "net" for i in counted[g]])
+    out["net"] = _totals([i for g in out if g != "net" for i in counted[g]], due)
     out["duplicates_left_out"] = len(dups)
     return {"today": str(today), **out}
+
+
+class CreditIn(BaseModel):
+    invoice_id: uuid.UUID | None = None  # empty clears it
+
+
+@router.post("/invoices/{credit_id}/credit-target")
+def set_credit_target(credit_id: uuid.UUID, body: CreditIn, db: Session = Depends(get_db), actor: Actor = Depends(get_actor)):
+    """Sets a credit note against an open invoice of the same supplier and currency, or clears it."""
+    note = db.scalar(select(Invoice).where(Invoice.id == credit_id).with_for_update())
+    if note is None or not credit.is_credit(note):
+        raise HTTPException(422, "Only a credit note can be set against an invoice.")
+    if body.invoice_id is None:
+        note.applied_to_invoice_id = None
+    else:
+        target = db.scalar(select(Invoice).where(Invoice.id == body.invoice_id).with_for_update())
+        if target is None or not credit.can_take_credit(target):
+            raise HTTPException(409, "That invoice is paid, in a bank file or not an invoice.")
+        if target.supplier_norm != note.supplier_norm or (note.currency and target.currency != note.currency):
+            raise HTTPException(422, "A credit note can only be set against the same supplier's invoice in the same currency.")
+        note.applied_to_invoice_id = target.id
+    db.add(Correction(invoice_id=note.id, field="credit_target", old_value=None,
+                      new_value=str(body.invoice_id) if body.invoice_id else None, reason="credit note set by hand", corrected_by=actor.name))
+    db.commit()
+    return {"id": str(note.id), "applied_to_invoice_id": str(note.applied_to_invoice_id) if note.applied_to_invoice_id else None}
 
 
 class RunIn(BaseModel):

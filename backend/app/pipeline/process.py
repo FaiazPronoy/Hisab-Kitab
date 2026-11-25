@@ -38,6 +38,7 @@ except ImportError:
 from app.pipeline.layout import build_lines, cells_to_lines
 from app.pipeline.ocr.run import ocr_image
 from app.pipeline.segment import segment
+from app.pipeline import credit
 from app.pipeline.validate import duplicates, po, risk, routing, rules, three_way
 from app.storage.service import storage
 
@@ -450,6 +451,8 @@ def _save_invoice(db, doc, pages, result, **loc):
         inv.bank_account, inv.bank_evidence = result["bank"]["value"], result["bank"]
     if result.get("bin"):
         inv.supplier_bin, inv.bin_evidence = result["bin"]["value"][:20], result["bin"]
+    if result.get("original"):
+        inv.related_invoice_number, inv.related_evidence = result["original"]["value"][:100], result["original"]
     db.add(inv)
     db.flush()
     for name, r in result["fields"].items():
@@ -496,6 +499,7 @@ def revalidate(db, inv: Invoice, pages_failed: int = 0):
     findings += risk.find(db, inv)
     findings += po.find(db, inv)
     findings += three_way.find(db, inv)
+    findings += credit.link(db, inv)
     for f in findings:
         db.add(ValidationResult(invoice_id=inv.id, rule_code=f["rule_code"], severity=f["severity"], field=f["field"],
                                 message=f["message"], expected=f["expected"], actual=f["actual"],

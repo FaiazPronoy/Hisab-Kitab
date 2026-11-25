@@ -13,7 +13,7 @@ from app.api.deps import Actor, get_actor
 from app.api.serialize import inv_summary
 from app.db.models import Correction, Document, Invoice, PaymentBatch, PaymentItem
 from app.db.session import get_db
-from app.pipeline import payment_state
+from app.pipeline import credit, payment_state
 from app.pipeline import payments as pay
 from app.pipeline.extract.bank import iban_ok, mask
 
@@ -49,7 +49,9 @@ def build_batch(db, invs: list[Invoice], fmt: str, when: date, actor: Actor, run
     bad = [i.invoice_number or str(i.id)[:8] for i in invs if i.status != "approved" or i.payment_batch_id or i.paid_at]
     if bad:
         raise HTTPException(409, f"Not approved or already paid: {', '.join(bad)}.")
-    issues = pay.problems(invs, fmt)
+    credits_on = credit.applied(db, [i.id for i in invs])
+    due = {i.id: credit.amount_due(i, credits_on[i.id]) for i in invs if credits_on.get(i.id)}
+    issues = pay.problems(invs, fmt, due)
     if issues:
         raise HTTPException(422, "; ".join(issues))
     batch_id = uuid.uuid4()
@@ -58,14 +60,14 @@ def build_batch(db, invs: list[Invoice], fmt: str, when: date, actor: Actor, run
         item_id = uuid.uuid4()
         items.append(PaymentItem(id=item_id, batch_id=batch_id, run_id=run_id, invoice_id=i.id,
                                  end_to_end_id=payment_state.end_to_end_id(item_id),
-                                 amount=abs(i.total).quantize(Decimal("0.01")), currency=i.currency,
+                                 amount=due.get(i.id, abs(i.total)).quantize(Decimal("0.01")), currency=i.currency,
                                  creditor_name=(i.supplier_name or "")[:140] or None, creditor_account=i.bank_account,
                                  status="file_created", source="bank_file", created_by=actor.name, created_by_id=actor.user_id))
     refs = {it.invoice_id: it.end_to_end_id for it in items}
-    content = pay.pain001(invs, batch_id, when, refs) if fmt == "pain001" else pay.to_csv(invs, refs)
+    content = pay.pain001(invs, batch_id, when, refs, due) if fmt == "pain001" else pay.to_csv(invs, refs, due)
     sums = defaultdict(Decimal)
-    for i in invs:
-        sums[i.currency] += abs(i.total).quantize(Decimal("0.01"))
+    for it in items:
+        sums[it.currency] += it.amount
     totals = {c: f"{v:.2f}" for c, v in sums.items()}
     ext = "xml" if fmt == "pain001" else "csv"
     b = PaymentBatch(id=batch_id, created_by=actor.name, format=fmt, invoice_count=len(invs),

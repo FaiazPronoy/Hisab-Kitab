@@ -144,6 +144,10 @@ def draw(c: canvas.Canvas, inv: dict, continued_from: int | None = None):
     if inv.get("po_number"):
         y -= 14
         c.drawString(50, y, f"PO Number: {inv['po_number']}")
+    if inv.get("original_invoice"):
+        # a credit or debit note names the invoice it corrects (Mushak 6.7 and 6.8 require it)
+        y -= 14
+        c.drawString(50, y, f"Original Invoice No: {inv['original_invoice']}")
     y -= 30
     cols = [50, 320, 390, 480] if lay != "wholesale" else [50, 300, 370, 470]
     heads = ["Description", "Qty", "Unit Price", "Amount"]

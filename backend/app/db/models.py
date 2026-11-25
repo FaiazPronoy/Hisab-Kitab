@@ -106,6 +106,10 @@ class Invoice(Base):
     bank_evidence: Mapped[dict | None] = mapped_column(JSONB)
     supplier_bin: Mapped[str | None] = mapped_column(String(20))  # Bangladesh VAT registration (BIN)
     bin_evidence: Mapped[dict | None] = mapped_column(JSONB)
+    # a credit or debit note: the invoice it corrects, as printed, and the open invoice a credit is set against
+    related_invoice_number: Mapped[str | None] = mapped_column(String(100))
+    related_evidence: Mapped[dict | None] = mapped_column(JSONB)
+    applied_to_invoice_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), index=True)
     approved_by: Mapped[str | None] = mapped_column(String(100))
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     payment_batch_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), index=True)

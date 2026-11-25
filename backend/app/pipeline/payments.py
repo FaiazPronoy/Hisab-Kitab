@@ -21,16 +21,19 @@ def _sub(parent, tag, text=None, **attrs):
     return el
 
 
-def _amount(inv) -> Decimal:
-    return abs(inv.total).quantize(Decimal("0.01"))
+def _amount(inv, due: dict | None = None) -> Decimal:
+    """What the bank pays for an invoice: its total, or what is left once its credit notes are taken off."""
+    return (due or {}).get(inv.id, abs(inv.total)).quantize(Decimal("0.01"))
 
 
-def problems(invoices, fmt: str) -> list[str]:
+def problems(invoices, fmt: str, due: dict | None = None) -> list[str]:
     out = []
     for inv in invoices:
         name = inv.invoice_number or str(inv.id)[:8]
         if inv.total is None or inv.total <= 0:
             out.append(f"{name}: no positive total to pay")
+        elif due and inv.id in due and due[inv.id] <= 0:
+            out.append(f"{name}: nothing is left to pay once its credit notes are taken off")
         elif not inv.currency:
             out.append(f"{name}: no currency")
         elif not inv.bank_account:
@@ -45,7 +48,7 @@ def _txt(v, n: int = 140) -> str:
     return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", str(v or ""))[:n]
 
 
-def pain001(invoices, batch_id: uuid.UUID, execution: date, refs: dict) -> str:
+def pain001(invoices, batch_id: uuid.UUID, execution: date, refs: dict, due: dict | None = None) -> str:
     """One PmtInf block per currency, so each CtrlSum adds up amounts in one currency.
     refs maps each invoice id to its payment's EndToEndId; the invoice number
     stays in the remittance information, where the supplier reads it."""
@@ -60,7 +63,7 @@ def pain001(invoices, batch_id: uuid.UUID, execution: date, refs: dict) -> str:
     _sub(hdr, f"{{{NS}}}MsgId", batch_id.hex[:35])
     _sub(hdr, f"{{{NS}}}CreDtTm", datetime.now(timezone.utc).replace(microsecond=0).isoformat())
     _sub(hdr, f"{{{NS}}}NbOfTxs", str(len(invoices)))
-    _sub(hdr, f"{{{NS}}}CtrlSum", f"{sum((_amount(i) for i in invoices), Decimal('0')):.2f}")
+    _sub(hdr, f"{{{NS}}}CtrlSum", f"{sum((_amount(i, due) for i in invoices), Decimal('0')):.2f}")
     _sub(_sub(hdr, f"{{{NS}}}InitgPty"), f"{{{NS}}}Nm", _txt(s.payer_name))
 
     k = 0
@@ -69,7 +72,7 @@ def pain001(invoices, batch_id: uuid.UUID, execution: date, refs: dict) -> str:
         _sub(pmt, f"{{{NS}}}PmtInfId", f"{batch_id.hex[:30]}-{n}")
         _sub(pmt, f"{{{NS}}}PmtMtd", "TRF")
         _sub(pmt, f"{{{NS}}}NbOfTxs", str(len(group)))
-        _sub(pmt, f"{{{NS}}}CtrlSum", f"{sum((_amount(i) for i in group), Decimal('0')):.2f}")
+        _sub(pmt, f"{{{NS}}}CtrlSum", f"{sum((_amount(i, due) for i in group), Decimal('0')):.2f}")
         _sub(_sub(pmt, f"{{{NS}}}ReqdExctnDt"), f"{{{NS}}}Dt", execution.isoformat())
         _sub(_sub(pmt, f"{{{NS}}}Dbtr"), f"{{{NS}}}Nm", _txt(s.payer_name))
         _sub(_sub(_sub(pmt, f"{{{NS}}}DbtrAcct"), f"{{{NS}}}Id"), f"{{{NS}}}IBAN", s.payer_iban)
@@ -80,7 +83,7 @@ def pain001(invoices, batch_id: uuid.UUID, execution: date, refs: dict) -> str:
             ids = _sub(tx, f"{{{NS}}}PmtId")
             _sub(ids, f"{{{NS}}}InstrId", f"{batch_id.hex[:28]}-{k}")
             _sub(ids, f"{{{NS}}}EndToEndId", refs[inv.id])
-            _sub(_sub(tx, f"{{{NS}}}Amt"), f"{{{NS}}}InstdAmt", f"{_amount(inv):.2f}", Ccy=ccy)
+            _sub(_sub(tx, f"{{{NS}}}Amt"), f"{{{NS}}}InstdAmt", f"{_amount(inv, due):.2f}", Ccy=ccy)
             _sub(_sub(tx, f"{{{NS}}}Cdtr"), f"{{{NS}}}Nm", _txt(inv.supplier_name or "Unknown"))
             _sub(_sub(_sub(tx, f"{{{NS}}}CdtrAcct"), f"{{{NS}}}Id"), f"{{{NS}}}IBAN", inv.bank_account)
             _sub(_sub(tx, f"{{{NS}}}RmtInf"), f"{{{NS}}}Ustrd", _txt(f"Invoice {inv.invoice_number or ''}".strip()))
@@ -88,7 +91,7 @@ def pain001(invoices, batch_id: uuid.UUID, execution: date, refs: dict) -> str:
     return '<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(root, encoding="unicode") + "\n"
 
 
-def to_csv(invoices, refs: dict) -> str:
+def to_csv(invoices, refs: dict, due: dict | None = None) -> str:
     buf = io.StringIO()
     w = csv.writer(buf, lineterminator="\n")
     w.writerow(["supplier", "invoice_number", "due_date", "amount", "currency", "account", "reference", "end_to_end_id"])
@@ -96,6 +99,6 @@ def to_csv(invoices, refs: dict) -> str:
         # a leading = + - @ would run as a formula in a spreadsheet
         safe = [("'" + v if isinstance(v, str) and v[:1] in ("=", "+", "-", "@", "\t", "\r") else v) for v in (
             inv.supplier_name or "", inv.invoice_number or "", inv.due_date.isoformat() if inv.due_date else "",
-            f"{_amount(inv):.2f}", inv.currency, inv.bank_account, f"Invoice {inv.invoice_number or ''}".strip(), refs[inv.id])]
+            f"{_amount(inv, due):.2f}", inv.currency, inv.bank_account, f"Invoice {inv.invoice_number or ''}".strip(), refs[inv.id])]
         w.writerow(safe)
     return buf.getvalue()
