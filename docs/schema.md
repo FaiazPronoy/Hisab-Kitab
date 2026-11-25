@@ -18,6 +18,8 @@ erDiagram
   payment_batches ||--o{ payment_items : holds
   invoices ||--o{ payment_items : paid_by
   payment_items ||--o{ payment_events : history
+  bank_statements ||--o{ bank_statement_lines : has
+  bank_profiles ||--o{ bank_statements : reads
   invoices ||--o{ invoice_notes : has
 
   documents {
@@ -223,3 +225,9 @@ Also `jobs`, `processing_events` (stage timeline per document and page), `failed
 - `payment_events` is append-only: a trigger raises on `UPDATE`, `DELETE` and `TRUNCATE`. Each row stores `prev_hash` and `event_hash = SHA-256(canonical JSON of the row + prev_hash)`; the first row's `prev_hash` is 64 zeros. Writers take `pg_advisory_xact_lock` before reading the last hash, so the chain never forks.
 - `invoices.paid_at` is set only when a payment item becomes `confirmed`, and cleared when it is `returned`.
 - Migration 0007 turns every invoice already in a bank file into one payment item: `confirmed` with source `legacy_manual` if the old button marked it paid, otherwise `file_created` with source `legacy_file`. Runs marked `paid` become `confirmed`. Downgrading turns them back.
+
+## Bank statements
+
+- `bank_profiles`: one row per bank layout, `mapping` is `{field: header text}`.
+- `bank_statements`: one per upload, with the account, opening and closing balances, `balance_ok` (empty when the file prints no balances), `lines_added` and `lines_known`.
+- `bank_statement_lines`: `fingerprint` is unique: SHA-256 of account, booking date, amount, currency, bank reference, EndToEndId, counterparty account and description, plus the line's place among identical ones in its file. `amount` is negative for money out. `status` is new, confirmed, suggested, exception, unmatched, returned, failed, ignored or resolved; `tier`, `problem`, `reason` and `evidence` say why.

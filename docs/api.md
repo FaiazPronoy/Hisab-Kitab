@@ -66,3 +66,15 @@ curl -X PATCH -H "X-API-Key: local-dev-key" -H "Content-Type: application/json" 
   -d '{"version": 3, "corrections": [{"field": "total", "value": "1250.00", "reason": "misread"}]}' \
   http://localhost:8000/api/v1/invoices/<id>
 ```
+
+## Bank reconciliation
+
+| Method | Path | What it does |
+|---|---|---|
+| GET, POST | `/bank-profiles` | saved column mappings: `{name, mapping: {field: header text}, day_first, currency}`. Fields: `booking_date`, `value_date`, `amount`, `debit`, `credit`, `direction`, `currency`, `bank_reference`, `end_to_end_id`, `counterparty_name`, `counterparty_account`, `description`, `balance` |
+| POST | `/bank-statements` | multipart `file` (camt.053 XML, CSV or XLSX) and optional `profile`. Adds the lines not seen before and runs reconciliation. 422 with the reason for a file it cannot read, including any XML with a DOCTYPE or ENTITY |
+| GET | `/bank-statements`, `/bank-statements/{id}` | statements read, with balance check and new or already known lines; one statement with its lines and decisions |
+| POST | `/reconciliation/run` | runs the rules again over every open line |
+| GET | `/reconciliation` | `confirmed`, `needs_attention` (exceptions and suggestions), `unmatched` lines and `stale_payments` (sent, on no statement after `bank_reconcile.stale_after_days`). `today` overrides the date |
+| GET | `/reconciliation/export.csv` | every line and its decision; cells that start with `= + - @` are quoted |
+| POST | `/bank-lines/{id}/decide` | approver only, `{action: accept, confirm, fail or ignore, item_id, reason}`, reason of 10+ characters. Confirming is refused (403) to whoever made the bank file |
