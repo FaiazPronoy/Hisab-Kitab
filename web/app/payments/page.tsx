@@ -11,8 +11,9 @@ import { bnNum, useLang } from "@/lib/i18n";
 
 type RunStatus = "draft" | "file_made" | "sent" | "partly_confirmed" | "confirmed" | "needs_attention" | "cancelled";
 type Item = { id: string; invoice_id: string; end_to_end_id: string; status: string; created_by: string | null };
+type Split = { supplier: string; currency: string; gross: string; vds: string; tds: string; net: string };
 type Run = { id: string; name: string; planned_date: string; status: RunStatus; created_by: string;
-  batch_id: string | null; invoice_count: number; totals: Record<string, string>; items?: Item[];
+  batch_id: string | null; invoice_count: number; totals: Record<string, string>; items?: Item[]; by_supplier?: Split[];
   invoices?: { id: string; supplier_name: string | null; invoice_number: string | null; total: string | null; currency: string | null; due_date: string | null; bank_account: string | null }[] };
 type Event = { id: number; to_state: string; actor_name: string; source: string; reason: string | null; created_at: string };
 const FINISHED: RunStatus[] = ["confirmed", "cancelled"];
@@ -174,6 +175,20 @@ function RunSheet({ run, approver }: { run: Run; approver: boolean }) {
                 </tr>
               ))}
             </tbody>
+          </table>
+        </div>
+      )}
+      {r.by_supplier && r.by_supplier.some((s) => Number(s.vds) || Number(s.tds)) && (
+        <div className="overflow-x-auto border-t border-rule">
+          <table className="tbl min-w-[34rem] text-sm">
+            <thead><tr><th>{t("Paid to", "যাকে")}</th><th className="r">{t("Gross", "মোট")}</th><th className="r">{t("VDS", "ভিডিএস")}</th><th className="r">{t("TDS", "টিডিএস")}</th><th className="r">{t("Bank pays", "ব্যাংক দেবে")}</th></tr></thead>
+            <tbody>{r.by_supplier.map((s) => (
+              <tr key={s.supplier + s.currency}>
+                <td>{s.supplier}</td><td className="r"><Money v={s.gross} ccy={s.currency} code={false} /></td>
+                <td className="r"><Money v={s.vds} ccy={s.currency} code={false} /></td><td className="r"><Money v={s.tds} ccy={s.currency} code={false} /></td>
+                <td className="r font-medium"><Money v={s.net} ccy={s.currency} /></td>
+              </tr>
+            ))}</tbody>
           </table>
         </div>
       )}

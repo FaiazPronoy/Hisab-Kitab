@@ -6,6 +6,7 @@ import { use } from "react";
 import { api } from "@/lib/api";
 import { Empty, ErrorNote, Loading, Money, Note, PageTitle, Sheet, Status, linkCls } from "@/components/ui";
 import { fieldLabel, useLang } from "@/lib/i18n";
+import Withholding from "@/components/Withholding";
 
 type Bank = { account: string; kind: string; first_seen: string; last_seen: string; invoices: number; approved_invoices: number; approved_by: string[];
   status: "approved" | "changed" | "unconfirmed" };
@@ -53,6 +54,7 @@ export default function SupplierFile({ params }: { params: Promise<{ key: string
         </Sheet>
 
         <div className="space-y-6">
+          <Withholding supplierKey={decodeURIComponent(key)} />
           <Sheet title={t("Usual amounts", "সাধারণ পরিমাণ")} meta={t("approved invoices only", "শুধু অনুমোদিত ইনভয়েস")}>
             {!s.usual_amounts.length ? <Empty>{t("No approved invoice yet, so there is nothing to compare with.", "এখনো কোনো অনুমোদিত ইনভয়েস নেই, তাই তুলনার কিছু নেই।")}</Empty> : (
               <div className="overflow-x-auto"><table className="tbl text-sm">
