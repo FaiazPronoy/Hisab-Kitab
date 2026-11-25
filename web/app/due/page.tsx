@@ -10,7 +10,8 @@ import { bnNum, useLang } from "@/lib/i18n";
 
 type Row = { id: string; supplier_name: string | null; invoice_number: string | null; total: string | null; currency: string | null;
   status: string; due_date: string | null; days: number | null; run: { id: string; name: string } | null;
-  duplicate_of?: { id: string; invoice_number: string | null } | null; credit?: boolean };
+  duplicate_of?: { id: string; invoice_number: string | null } | null; credit?: boolean; amount_due?: string | null;
+  credits_applied?: { id: string; invoice_number: string | null; total: string }[]; applied_to_invoice_id?: string | null };
 type Group = { invoices: Row[]; totals: Record<string, string> };
 type Payables = { today: string; overdue: Group; this_week: Group; later: Group; no_due_date: Group; credits: Group; awaiting_bank: Group;
   net: Record<string, string>; duplicates_left_out: number };
@@ -29,6 +30,43 @@ const plus = (d: number) => {
   x.setDate(x.getDate() + d);
   return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
 };
+
+/** where a credit note is set: the invoice it named, or one chosen here from the same supplier's open invoices */
+function CreditTarget({ row, all, done }: { row: Row; all: Row[]; done: () => void }) {
+  const { t } = useLang();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const target = all.find((x) => x.id === row.applied_to_invoice_id);
+  const options = all.filter((x) => !x.credit && !x.duplicate_of && x.supplier_name === row.supplier_name && x.currency === row.currency);
+  const set = async (invoiceId: string | null) => {
+    setBusy(true);
+    setErr(null);
+    try {
+      await api(`/invoices/${row.id}/credit-target`, { method: "POST", body: JSON.stringify({ invoice_id: invoiceId }) });
+      done();
+    } catch (e: any) {
+      setErr(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (row.applied_to_invoice_id) {
+    return (
+      <span className="mt-0.5 block text-[13px] text-ink2">{t("set against", "যার বিপরীতে")} <span className="num">{target?.invoice_number || t("a paid invoice", "পরিশোধিত ইনভয়েস")}</span>{" "}
+        <button type="button" disabled={busy} className="text-cobalt underline-offset-4 hover:underline disabled:opacity-50" onClick={() => set(null)}>{t("clear", "মুছুন")}</button></span>
+    );
+  }
+  if (!options.length) return <span className="mt-0.5 block text-[13px] text-muted">{t("no open invoice from this supplier to set it against", "এই সরবরাহকারীর খোলা কোনো ইনভয়েস নেই")}</span>;
+  return (
+    <label className="mt-1 block text-[13px] text-ink2">{t("Set against", "যার বিপরীতে")}{" "}
+      <select disabled={busy} defaultValue="" onChange={(e) => e.target.value && set(e.target.value)} className={clsx(inputCls, "h-8 max-sm:h-11")}>
+        <option value="">{t("choose an invoice", "ইনভয়েস বাছুন")}</option>
+        {options.map((o) => <option key={o.id} value={o.id}>{o.invoice_number}</option>)}
+      </select>
+      {err && <span className="block text-failed" role="alert">{err}</span>}
+    </label>
+  );
+}
 
 function When({ r }: { r: Row }) {
   const { t, lang } = useLang();
@@ -132,9 +170,14 @@ export default function Due() {
                             {t("Possible copy of", "সম্ভাব্য কপি:")} <span className="num">{r.duplicate_of.invoice_number || t("another invoice", "অন্য ইনভয়েস")}</span>{t(", not counted", ", মোটে ধরা হয়নি")}
                           </Link>
                         )}
+                        {(r.credits_applied || []).map((c) => (
+                          <span key={c.id} className="mt-0.5 block text-[13px] text-ink2">{t("less credit note", "বাদ ক্রেডিট নোট")} <span className="num">{c.invoice_number}</span> <Money v={`-${c.total}`} ccy={r.currency} code={false} /></span>
+                        ))}
+                        {g.key === "credits" && <CreditTarget row={r} all={all} done={() => qc.invalidateQueries({ queryKey: ["payables"] })} />}
                       </td>
                       <td className="whitespace-nowrap"><span className="num text-[13px]">{r.due_date || ""}</span> <span className="text-[13px]"><When r={r} /></span></td>
-                      <td className="r"><Money v={r.total} ccy={r.currency} /></td>
+                      <td className="r">{r.amount_due ? <><Money v={r.amount_due} ccy={r.currency} /><span className="block text-[12px] text-muted">{t("of", "মোট")} <Money v={r.total} ccy={r.currency} code={false} /></span></>
+                        : <Money v={r.total} ccy={r.currency} />}</td>
                       <td>{r.run ? <Link href={`/payments?run=${r.run.id}`} className="text-[13px] text-cobalt underline-offset-4 hover:underline">{t("in", "রানে")} {r.run.name}</Link> : <Status value={r.status} />}</td>
                     </tr>
                   );
