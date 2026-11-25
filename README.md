@@ -59,6 +59,8 @@ Every extracted value points to the line it came from on the page. If the system
 - Amounts and dates printed in Bangla digits (`৳১,২৫,০০০.০০`), read and grounded like any other value
 - The seller's 13 digit BIN is read from the page with its line; a Mushak 6.3 VAT invoice without one, or with a wrong length, is flagged
 - VAT must be at a Bangladesh rate: 15%, or the reduced 10%, 7.5% and 5%
+- Credit notes (Mushak 6.7) and debit notes (Mushak 6.8) are recognised by their title or a CN- or DN- number. A credit note that names its original invoice is set against it: What is due shows the net, the bank file pays the net, and the ageing counts the money once. A person can set or clear it
+- VAT and tax deducted at source (VDS and TDS) on taka payments: each supplier gets a category, a payment run shows gross, VDS, TDS and net per supplier, the bank file pays the net, Tally posts the withheld amounts to their own ledgers, and a Mushak 6.6 summary is kept per payment. The rates in `config/withholding.yaml` are demo values: check the current NBR order
 
 **Knowing what is due and paying it**
 - What is due: every unpaid invoice as overdue, due in the next seven days, due later or with no due date, with totals per currency
@@ -189,6 +191,7 @@ Large files, one worker with two processes:
 | PO_PRICE | an invoice line's unit price is above the price on its purchase order line | 0.01 |
 | GRN_SHORT | more of an item is billed, over every invoice on the PO, than goods received notes record | 0 |
 | GRN_MISSING | receipts are kept, but none exists for this invoice's purchase order | |
+| CREDIT_APPLIED, CREDIT_UNAPPLIED | a credit note was set against the invoice it names; or it names none, or one that is not open | |
 | SUSPICIOUS_CONTENT | instructions written inside the document | |
 
 An invoice goes to review on any error, more than one warning, a missing or removed key field, a failed page, a duplicate or suspicious text.
@@ -263,6 +266,7 @@ Copy `.env.example` to `.env`. The `.env` file is never committed.
 | `REQUIRE_LOGIN` | `true` by default; corrections, approvals and payment files need a signed-in reviewer |
 | `APPROVAL_LIMIT` | invoices at or above this total need an approver (default 10000) |
 | `SUPPLIER_MEMORY` | learn labels from corrections (default `true`) |
+| `TALLY_VDS_LEDGER`, `TALLY_TDS_LEDGER` | the ledgers withheld VAT and tax are posted to |
 | `PAYER_NAME`, `PAYER_IBAN`, `PAYER_BIC` | the paying company written into `pain.001` files |
 | `TALLY_COMPANY`, `TALLY_CURRENCY`, `TALLY_PURCHASE_LEDGER`, `TALLY_VAT_LEDGER`, `TALLY_BANK_LEDGER` | the Tally company, its currency and the ledgers vouchers post to |
 | `INBOX_DIR` | watched folder; files dropped in (a subfolder per sender) are read every minute. `/data/inbox` in Docker (the `./inbox` folder); left empty, nothing is scanned |
@@ -273,7 +277,7 @@ Copy `.env.example` to `.env`. The `.env` file is never committed.
 
 ## Tests
 
-- `make test` runs **308 tests** against a real PostgreSQL, with Celery tasks run inline
+- `make test` runs **321 tests** against a real PostgreSQL, with Celery tasks run inline
 - They cover file checks, OCR fallbacks, spreadsheet parsing, extraction and grounding, every validation rule at its tolerance, duplicates, reconciliation, the API, corrections and audit, reprocessing failed pages, recovery of stuck jobs and broken LLM answers
 - And the review side: sign-in and roles, the approval limit and four-eyes rule, supplier memory, changed bank details, ledger and invoice-list sheets, purchase order matching, and payment files checked against the pain.001 structure
 - And the product around it: Bangladeshi amounts, Bangla digits, BIN and Mushak 6.3 checks, supplier files, what is due, payment runs from plan to bank confirmation, the payment state machine and its hash-chained log, two requests at once, migration up and down with old data, Tally and CSV export that balances, notes with mentions, people and personal limits, the inbox folder and mailbox, and bulk approval under the same rules

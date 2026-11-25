@@ -175,3 +175,19 @@ Decision: PO lines and goods received notes are their own tables, filled from a 
 Rejected: a greedy best match per line (it can give the same PO line to two invoice lines, and then one of them is checked against the wrong price); asking the model to pair lines (pairing is arithmetic on known data).
 
 Trade-off: an item described very differently on the invoice and the PO falls below the similarity threshold and is not checked. GRN quantities come from spreadsheets or a person, not from a scanned delivery note, so they carry the file and row instead of a quote on a page.
+
+## 35. Credit notes are set against one invoice, not spread over a supplier
+
+Context: a credit note lowers what is owed, but counting it once in a supplier total and again in a payment is how money goes missing.
+
+Decision: a credit note that names its original invoice (Mushak 6.7 must; ICAB tax compliance manual, VAT part, page 45) is set against that invoice when exactly one open invoice from the same supplier and currency carries the number. The invoice's amount due is its total less the credit; What is due, the bank file and the ageing all use it. When the invoice is paid the credit is used up. Otherwise a person picks the invoice.
+
+Trade-off: a credit note that names no invoice waits for a person instead of being spread automatically over the oldest invoices, which some AP tools do.
+
+## 36. VDS and TDS as demo rates in a file
+
+Context: payments to Bangladeshi suppliers withhold VAT (VDS) and income tax (TDS), and the rates change with each finance act and NBR order.
+
+Decision: the rates live in `config/withholding.yaml`, headed as demo values, with their sources: VDS from SRO No. 240-AIN/2021/163-Mushak (29 June 2021) as tabled in the ICAB manual, pages 37 and 38; TDS from PwC Worldwide Tax Summaries, Bangladesh, last reviewed 31 July 2026. Each supplier gets one VDS and one TDS category. Both are worked out on the invoice amount less VAT, rounded half up to the paisa, and TDS rises by half without proof of return submission. The bank file pays the net; Tally posts the withheld amounts to their own ledgers.
+
+Not done: the 2025 VAT deduction at source rules and their 2026 amendment were not read, the TDS table is a secondary summary rather than the Act and its SROs, and the Mushak 6.6 output is a summary of what the certificate states, not the official form. A tax adviser should check all three before real use.

@@ -43,3 +43,7 @@ Only invoices in `TALLY_CURRENCY` (BDT by default) are written, because a foreig
 | `TALLY_PURCHASE_LEDGER` | Purchase Accounts |
 | `TALLY_VAT_LEDGER` | Input VAT |
 | `TALLY_BANK_LEDGER` | Bank Account |
+
+## Withholding on a payment voucher
+
+When the confirmed payment withheld VAT or tax at source, the Payment voucher debits the supplier with what the bank sent plus what was withheld, and credits three ledgers: the bank (`TALLY_BANK_LEDGER`) with what the bank sent, `TALLY_VDS_LEDGER` with the VAT deducted at source and `TALLY_TDS_LEDGER` with the tax deducted at source. The voucher balances to the paisa. Only confirmed payments become Payment vouchers.

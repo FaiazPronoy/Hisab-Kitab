@@ -88,3 +88,14 @@ curl -X PATCH -H "X-API-Key: local-dev-key" -H "Content-Type: application/json" 
 | POST | `/procurement/upload` | multipart `kind` (`po_lines` or `grns`) and `file` (CSV or XLSX). Invoices citing those POs are checked again |
 | GET, POST | `/goods-receipts` | list receipts; enter one: `{grn_number, po_number, supplier_name, received_on, lines: [{description, quantity}]}`. 409 if that number is already recorded for the PO |
 | GET | `/invoices/{id}/three-way` | the invoice lines beside their PO lines, the quantity received and the quantity billed over every invoice on the PO |
+
+## Credit notes and withholding
+
+| Method | Path | What it does |
+|---|---|---|
+| POST | `/invoices/{credit_id}/credit-target` | `{invoice_id}` sets a credit note against an open invoice of the same supplier and currency; `null` clears it. 409 if that invoice is paid or in a bank file |
+| GET | `/withholding/rates` | the VDS and TDS categories with their demo rates |
+| GET, PUT | `/suppliers/{key}/withholding` | a supplier's `vds_code`, `tds_code` and `has_psr` |
+| GET | `/payment-items/{id}/vds-certificate` | what a Mushak 6.6 certificate states for one payment (a summary, not the official layout) |
+
+`/payables` rows also carry `amount_due` and `credits_applied`; `/payment-runs/{id}` carries `by_supplier` with gross, VDS, TDS and net, and each item its `gross`, `vds` and `tds`.
