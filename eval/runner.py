@@ -112,7 +112,9 @@ def run(n: int, seed: int, include_scans: bool):
 
     from app.db.session import engine
     with engine.begin() as c:
-        c.execute(text("TRUNCATE documents, reconciliation_runs, llm_calls, failed_tasks CASCADE"))
+        # DELETE, not TRUNCATE: the payment history refuses TRUNCATE, and foreign keys cascade the rest
+        for table in ("documents", "reconciliation_runs", "llm_calls", "failed_tasks"):
+            c.execute(text(f"DELETE FROM {table}"))
     for lab in data["pdf"]:
         if lab.get("multi"):
             push("pdf", lab, GEN / "pdf" / lab["file"])

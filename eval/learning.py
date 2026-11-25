@@ -45,8 +45,9 @@ def build(out: Path, seed: int) -> list[list[dict]]:
 
 def _clear(engine):
     with engine.begin() as c:
-        c.execute(text("TRUNCATE documents, reconciliation_runs, failed_tasks, supplier_labels, "
-                       "supplier_aliases, payment_batches CASCADE"))
+        # DELETE, not TRUNCATE: the payment history refuses TRUNCATE, and foreign keys cascade the rest
+        for table in ("documents", "reconciliation_runs", "failed_tasks", "supplier_labels", "supplier_aliases", "payment_batches"):
+            c.execute(text(f"DELETE FROM {table}"))
 
 
 def _pass(client, h, stream, folder: Path) -> dict:
