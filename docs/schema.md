@@ -248,3 +248,11 @@ Also `jobs`, `processing_events` (stage timeline per document and page), `failed
 
 - `invoices.payment_terms` (the printed terms with their line) and `invoices.terms_due_date` (worked out only when no due date is printed; `due_date` stays empty).
 - `approval_rules`, `delegations` and `invoice_approvals` (one row per approval step given, unique per invoice and step, with `on_behalf_of` when a delegate gave it).
+
+## Exchange rates
+
+- `fx_rates`: `currency`, `rate_to_bdt` (`NUMERIC(18,6)`, taka for one unit), `rate_date`, `source`, `set_by`. Typed in by an admin; the newest rate on or before a day is used. Migration 0014 adds the table only.
+
+## Run record
+
+- `invoices.run_record` (JSONB, migration 0015): how the invoice was read, `provider`, `models`, `prompt_versions`, `prompt_hash` (a hash of every prompt text), `schema_version` (a hash of the answer schema), `calls`, `cached_calls`, `purposes`, `tokens_in`, `tokens_out`, `cost_usd`, `model_ms`, `total_ms`, `read_at`. Empty for spreadsheet rows and invoices read before 0015.

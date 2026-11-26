@@ -1,0 +1,152 @@
+{
+  "run_date": "2026-11-26",
+  "rules": {
+    "n": 47,
+    "accuracy": 1.0,
+    "right": 47,
+    "by_language": {
+      "banglish": {
+        "right": 9,
+        "n": 9,
+        "accuracy": 1.0
+      },
+      "bn": {
+        "right": 11,
+        "n": 11,
+        "accuracy": 1.0
+      },
+      "en": {
+        "right": 27,
+        "n": 27,
+        "accuracy": 1.0
+      }
+    },
+    "by_intent": {
+      "due_soon": {
+        "right": 6,
+        "n": 6
+      },
+      "overdue": {
+        "right": 10,
+        "n": 10
+      },
+      "owed_to_supplier": {
+        "right": 8,
+        "n": 8
+      },
+      "paid_in_period": {
+        "right": 9,
+        "n": 9
+      },
+      "top_owed": {
+        "right": 4,
+        "n": 4
+      },
+      "unknown": {
+        "right": 6,
+        "n": 6
+      },
+      "waiting_review": {
+        "right": 4,
+        "n": 4
+      }
+    },
+    "out_of_scope_refused": {
+      "right": 6,
+      "n": 6
+    },
+    "misses": []
+  },
+  "model": {
+    "n": 47,
+    "accuracy": 0.9574,
+    "right": 45,
+    "by_language": {
+      "banglish": {
+        "right": 9,
+        "n": 9,
+        "accuracy": 1.0
+      },
+      "bn": {
+        "right": 11,
+        "n": 11,
+        "accuracy": 1.0
+      },
+      "en": {
+        "right": 25,
+        "n": 27,
+        "accuracy": 0.9259
+      }
+    },
+    "by_intent": {
+      "due_soon": {
+        "right": 6,
+        "n": 6
+      },
+      "overdue": {
+        "right": 9,
+        "n": 10
+      },
+      "owed_to_supplier": {
+        "right": 8,
+        "n": 8
+      },
+      "paid_in_period": {
+        "right": 8,
+        "n": 9
+      },
+      "top_owed": {
+        "right": 4,
+        "n": 4
+      },
+      "unknown": {
+        "right": 6,
+        "n": 6
+      },
+      "waiting_review": {
+        "right": 4,
+        "n": 4
+      }
+    },
+    "out_of_scope_refused": {
+      "right": 6,
+      "n": 6
+    },
+    "misses": [
+      {
+        "q": "Show past due invoices over 50000 taka",
+        "want": [
+          "overdue",
+          {
+            "min_amount": "50000.00",
+            "currency": "BDT"
+          }
+        ],
+        "got": [
+          "overdue",
+          {
+            "min_amount": "50000.00"
+          }
+        ]
+      },
+      {
+        "q": "what did we pay in december",
+        "want": [
+          "paid_in_period",
+          {
+            "month": 12,
+            "year": 2025
+          }
+        ],
+        "got": [
+          "paid_in_period",
+          {
+            "month": 12,
+            "year": 2026
+          }
+        ]
+      }
+    ],
+    "model": "gemini-3.1-flash-lite"
+  }
+}

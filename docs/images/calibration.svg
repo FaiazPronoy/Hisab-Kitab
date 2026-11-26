@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 330" width="760" height="330" font-family="sans-serif" font-size="11">
+<rect width="760" height="330" fill="#fbfaf6"/>
+<text x="52" y="36" fill="#1d1b16" font-size="12" font-weight="600">Reliability: ECE 0.154, n = 1041</text>
+<line x1="52" y1="278" x2="360.0" y2="278" stroke="#6b6558"/>
+<line x1="52" y1="278" x2="52" y2="52" stroke="#6b6558"/>
+<text x="52.0" y="292" fill="#6b6558" text-anchor="middle">0.0</text>
+<text x="113.6" y="292" fill="#6b6558" text-anchor="middle">0.2</text>
+<text x="175.2" y="292" fill="#6b6558" text-anchor="middle">0.4</text>
+<text x="236.79999999999998" y="292" fill="#6b6558" text-anchor="middle">0.6</text>
+<text x="298.4" y="292" fill="#6b6558" text-anchor="middle">0.8</text>
+<text x="360.0" y="292" fill="#6b6558" text-anchor="middle">1.0</text>
+<text x="206.0" y="320" fill="#6b6558" text-anchor="middle">confidence the app gave</text>
+<line x1="292.24" y1="278" x2="292.24" y2="52" stroke="#a4471b" stroke-dasharray="3 3"/>
+<text x="288.24" y="264.44" fill="#a4471b" text-anchor="end">review below 0.78</text>
+<text x="400.0" y="36" fill="#1d1b16" font-size="12" font-weight="600">Field values in each bin</text>
+<line x1="400.0" y1="278" x2="708.0" y2="278" stroke="#6b6558"/>
+<line x1="400.0" y1="278" x2="400.0" y2="52" stroke="#6b6558"/>
+<text x="400.0" y="292" fill="#6b6558" text-anchor="middle">0.0</text>
+<text x="461.6" y="292" fill="#6b6558" text-anchor="middle">0.2</text>
+<text x="523.2" y="292" fill="#6b6558" text-anchor="middle">0.4</text>
+<text x="584.8" y="292" fill="#6b6558" text-anchor="middle">0.6</text>
+<text x="646.4" y="292" fill="#6b6558" text-anchor="middle">0.8</text>
+<text x="708.0" y="292" fill="#6b6558" text-anchor="middle">1.0</text>
+<text x="554.0" y="320" fill="#6b6558" text-anchor="middle">confidence the app gave</text>
+<line x1="640.24" y1="278" x2="640.24" y2="52" stroke="#a4471b" stroke-dasharray="3 3"/>
+<text x="636.24" y="74.6" fill="#a4471b" text-anchor="end">review below 0.78</text>
+<text x="46" y="282" fill="#6b6558" text-anchor="end">0.0</text>
+<line x1="52" y1="278" x2="360.0" y2="278" stroke="#d8d2c4" stroke-width="0.5"/>
+<text x="46" y="236.8" fill="#6b6558" text-anchor="end">0.2</text>
+<line x1="52" y1="232.8" x2="360.0" y2="232.8" stroke="#d8d2c4" stroke-width="0.5"/>
+<text x="46" y="191.6" fill="#6b6558" text-anchor="end">0.4</text>
+<line x1="52" y1="187.6" x2="360.0" y2="187.6" stroke="#d8d2c4" stroke-width="0.5"/>
+<text x="46" y="146.4" fill="#6b6558" text-anchor="end">0.6</text>
+<line x1="52" y1="142.4" x2="360.0" y2="142.4" stroke="#d8d2c4" stroke-width="0.5"/>
+<text x="46" y="101.19999999999999" fill="#6b6558" text-anchor="end">0.8</text>
+<line x1="52" y1="97.19999999999999" x2="360.0" y2="97.19999999999999" stroke="#d8d2c4" stroke-width="0.5"/>
+<text x="46" y="56.0" fill="#6b6558" text-anchor="end">1.0</text>
+<line x1="52" y1="52.0" x2="360.0" y2="52.0" stroke="#d8d2c4" stroke-width="0.5"/>
+<line x1="52.0" y1="278" x2="360.0" y2="52" stroke="#6b6558" stroke-dasharray="4 4"/>
+<text x="242.96" y="153.7" fill="#6b6558" text-anchor="start">perfect calibration</text>
+<circle cx="307.4" cy="55.9" r="12.0" fill="#1f4e8c" fill-opacity="0.85"/>
+<text x="61.2" y="83.6" fill="#1d1b16">confidence 0.83: 98.3% right, n = 1040</text>
+<circle cx="237.4" cy="52.0" r="3.3" fill="#1f4e8c" fill-opacity="0.85"/>
+<text x="61.2" y="98.6" fill="#1d1b16">confidence 0.60: 100.0% right, n = 1</text>
+<text x="56" y="63.30000000000001" fill="#6b6558">share of values that were right</text>
+<rect x="585.8" y="277.8" width="28.8" height="0.2" fill="#1f4e8c"/>
+<text x="600.2" y="273.8" fill="#1d1b16" text-anchor="middle">1</text>
+<rect x="647.4" y="52.0" width="28.8" height="226.0" fill="#1f4e8c"/>
+<text x="661.8" y="48.0" fill="#1d1b16" text-anchor="middle">1040</text>
+</svg>

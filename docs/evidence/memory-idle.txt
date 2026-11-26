@@ -1,0 +1,4 @@
+docintel-web-1 31.14MiB / 3.826GiB
+docintel-api-1 150.3MiB / 3.826GiB
+docintel-redis-1 19.12MiB / 3.826GiB
+docintel-postgres-1 103.8MiB / 3.826GiB

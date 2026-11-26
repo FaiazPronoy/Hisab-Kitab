@@ -1,0 +1,295 @@
+{
+  "split": "dev",
+  "n_generated": 180,
+  "seed": 7,
+  "current_threshold": 0.78,
+  "miss_cost": 10,
+  "reliability": {
+    "bins": [
+      {
+        "from": 0.0,
+        "to": 0.1,
+        "n": 0
+      },
+      {
+        "from": 0.1,
+        "to": 0.2,
+        "n": 0
+      },
+      {
+        "from": 0.2,
+        "to": 0.3,
+        "n": 0
+      },
+      {
+        "from": 0.3,
+        "to": 0.4,
+        "n": 0
+      },
+      {
+        "from": 0.4,
+        "to": 0.5,
+        "n": 0
+      },
+      {
+        "from": 0.5,
+        "to": 0.6,
+        "n": 0
+      },
+      {
+        "from": 0.6,
+        "to": 0.7,
+        "n": 1,
+        "mean_confidence": 0.602,
+        "accuracy": 1.0
+      },
+      {
+        "from": 0.7,
+        "to": 0.8,
+        "n": 0
+      },
+      {
+        "from": 0.8,
+        "to": 0.9,
+        "n": 1040,
+        "mean_confidence": 0.8292,
+        "accuracy": 0.9827
+      },
+      {
+        "from": 0.9,
+        "to": 1.0,
+        "n": 0
+      }
+    ],
+    "ece": 0.1537,
+    "brier": 0.0411,
+    "n": 1041
+  },
+  "by_source": {
+    "digital": {
+      "ece": 0.1627,
+      "n": 268,
+      "accuracy": 0.9925
+    },
+    "clean": {
+      "ece": 0.1515,
+      "n": 267,
+      "accuracy": 0.9813
+    },
+    "medium": {
+      "ece": 0.1627,
+      "n": 268,
+      "accuracy": 0.9925
+    },
+    "heavy": {
+      "ece": 0.1361,
+      "n": 238,
+      "accuracy": 0.9622
+    }
+  },
+  "at_current": {
+    "threshold": 0.78,
+    "wrong_passed": 18,
+    "right_sent_to_review": 1,
+    "wrong_caught": 0,
+    "cost": 181
+  },
+  "sweeps": {
+    "5.0": {
+      "miss_cost": 5.0,
+      "best": {
+        "threshold": 0.0,
+        "wrong_passed": 18,
+        "right_sent_to_review": 0,
+        "wrong_caught": 0,
+        "cost": 90.0
+      },
+      "cheapest_range": [
+        0.0,
+        0.6
+      ],
+      "grid": null
+    },
+    "10.0": {
+      "miss_cost": 10.0,
+      "best": {
+        "threshold": 0.0,
+        "wrong_passed": 18,
+        "right_sent_to_review": 0,
+        "wrong_caught": 0,
+        "cost": 180.0
+      },
+      "cheapest_range": [
+        0.0,
+        0.6
+      ],
+      "grid": null
+    },
+    "20.0": {
+      "miss_cost": 20.0,
+      "best": {
+        "threshold": 0.0,
+        "wrong_passed": 18,
+        "right_sent_to_review": 0,
+        "wrong_caught": 0,
+        "cost": 360.0
+      },
+      "cheapest_range": [
+        0.0,
+        0.6
+      ],
+      "grid": null
+    }
+  },
+  "grid": [
+    {
+      "threshold": 0.0,
+      "wrong_passed": 18,
+      "right_sent_to_review": 0,
+      "wrong_caught": 0,
+      "cost": 180.0
+    },
+    {
+      "threshold": 0.05,
+      "wrong_passed": 18,
+      "right_sent_to_review": 0,
+      "wrong_caught": 0,
+      "cost": 180.0
+    },
+    {
+      "threshold": 0.1,
+      "wrong_passed": 18,
+      "right_sent_to_review": 0,
+      "wrong_caught": 0,
+      "cost": 180.0
+    },
+    {
+      "threshold": 0.15,
+      "wrong_passed": 18,
+      "right_sent_to_review": 0,
+      "wrong_caught": 0,
+      "cost": 180.0
+    },
+    {
+      "threshold": 0.2,
+      "wrong_passed": 18,
+      "right_sent_to_review": 0,
+      "wrong_caught": 0,
+      "cost": 180.0
+    },
+    {
+      "threshold": 0.25,
+      "wrong_passed": 18,
+      "right_sent_to_review": 0,
+      "wrong_caught": 0,
+      "cost": 180.0
+    },
+    {
+      "threshold": 0.3,
+      "wrong_passed": 18,
+      "right_sent_to_review": 0,
+      "wrong_caught": 0,
+      "cost": 180.0
+    },
+    {
+      "threshold": 0.35,
+      "wrong_passed": 18,
+      "right_sent_to_review": 0,
+      "wrong_caught": 0,
+      "cost": 180.0
+    },
+    {
+      "threshold": 0.4,
+      "wrong_passed": 18,
+      "right_sent_to_review": 0,
+      "wrong_caught": 0,
+      "cost": 180.0
+    },
+    {
+      "threshold": 0.45,
+      "wrong_passed": 18,
+      "right_sent_to_review": 0,
+      "wrong_caught": 0,
+      "cost": 180.0
+    },
+    {
+      "threshold": 0.5,
+      "wrong_passed": 18,
+      "right_sent_to_review": 0,
+      "wrong_caught": 0,
+      "cost": 180.0
+    },
+    {
+      "threshold": 0.55,
+      "wrong_passed": 18,
+      "right_sent_to_review": 0,
+      "wrong_caught": 0,
+      "cost": 180.0
+    },
+    {
+      "threshold": 0.6,
+      "wrong_passed": 18,
+      "right_sent_to_review": 0,
+      "wrong_caught": 0,
+      "cost": 180.0
+    },
+    {
+      "threshold": 0.65,
+      "wrong_passed": 18,
+      "right_sent_to_review": 1,
+      "wrong_caught": 0,
+      "cost": 181.0
+    },
+    {
+      "threshold": 0.7,
+      "wrong_passed": 18,
+      "right_sent_to_review": 1,
+      "wrong_caught": 0,
+      "cost": 181.0
+    },
+    {
+      "threshold": 0.75,
+      "wrong_passed": 18,
+      "right_sent_to_review": 1,
+      "wrong_caught": 0,
+      "cost": 181.0
+    },
+    {
+      "threshold": 0.8,
+      "wrong_passed": 18,
+      "right_sent_to_review": 1,
+      "wrong_caught": 0,
+      "cost": 181.0
+    },
+    {
+      "threshold": 0.85,
+      "wrong_passed": 9,
+      "right_sent_to_review": 426,
+      "wrong_caught": 9,
+      "cost": 516.0
+    },
+    {
+      "threshold": 0.9,
+      "wrong_passed": 0,
+      "right_sent_to_review": 1023,
+      "wrong_caught": 18,
+      "cost": 1023.0
+    },
+    {
+      "threshold": 0.95,
+      "wrong_passed": 0,
+      "right_sent_to_review": 1023,
+      "wrong_caught": 18,
+      "cost": 1023.0
+    },
+    {
+      "threshold": 1.0,
+      "wrong_passed": 0,
+      "right_sent_to_review": 1023,
+      "wrong_caught": 18,
+      "cost": 1023.0
+    }
+  ],
+  "seconds": 1394,
+  "run_date": "2026-11-26"
+}

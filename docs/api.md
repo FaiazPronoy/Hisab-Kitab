@@ -17,7 +17,7 @@ Corrections, approvals, role changes and payment files also need a signed-in rev
 | GET | `/documents/{id}/history` | processing timeline |
 | POST | `/documents/{id}/reprocess` | `{scope: failed_only or all}`; `failed_only` re-runs only failed pages |
 | GET | `/invoices` | filters: `status, supplier, currency, date_from, date_to, min_total, max_total, document_id` |
-| GET | `/invoices/{id}` | fields with evidence (quote, line id, box, confidence, source), line items, findings, correction history |
+| GET | `/invoices/{id}` | fields with evidence (quote, line id, box, confidence, source), line items, findings, correction history, and `run_record` (provider, models, prompt versions and hash, schema version, calls, tokens, cost, time; null for a spreadsheet row) |
 | PATCH | `/invoices/{id}` | `{corrections: [{field, value, reason}], version}`. Writes audit rows, re-validates and returns the new findings. 409 if `version` is stale. Line items use `line_items[2].amount`. |
 | POST | `/invoices/{id}/approve` | optional `{version}`, 409 if it is stale. Marks the document done once none of its invoices wait for review. Returns the next invoice waiting for review. |
 | GET | `/review-queue` | needs-review invoices, most severe first |
@@ -51,6 +51,7 @@ Corrections, approvals, role changes and payment files also need a signed-in rev
 | GET | `/payment-events/verify` | approver only. Walks the hash chain of the payment history: `{ok, checked, broken_at, why}` |
 | GET | `/exports/accounting` | `format=csv` or `tally`, `status=approved, paid or all`, `date_from`, `date_to`. See [accounting-export.md](accounting-export.md) |
 | GET | `/exports/audit.csv` | the audit trail: changes, notes, approvals and payment events, oldest first. Filters `date_from`, `date_to`, `invoice_id`, `supplier`, `person` (name contains). Cells that start like a formula are quoted |
+| POST | `/ask` | `{question, today}`. Picks one fixed query (`owed_to_supplier`, `overdue`, `paid_in_period`, `due_soon`, `top_owed`, `waiting_review`) by rules, or by the model when a provider is set; every slot is checked in code. Returns `path`, `intent`, `slots`, `problems`, `filter` (in words), `rows`, `totals`. A request to act gets `intent: unknown` and no rows |
 | GET, POST | `/invoices/{id}/notes` | the note thread on an invoice; `{body}` adds a note, `@username` mentions a colleague. Each note is also an audit row |
 | GET | `/notes/mentions` | notes that mention the signed-in reviewer |
 | POST | `/invoices/approve-bulk` | `{invoice_ids}`; each is approved under the same rules as one approval. An invoice with an error or critical finding is skipped. Returns `{approved, skipped: [{id, reason}]}` |
@@ -86,6 +87,7 @@ curl -X PATCH -H "X-API-Key: local-dev-key" -H "Content-Type: application/json" 
 | Method | Path | What it does |
 |---|---|---|
 | GET | `/reports/ageing` | `as_of` (default today). Per currency: suppliers with `current`, `1_30`, `31_60`, `61_90`, `over_90` and a total, plus totals. Credit notes count negative; a likely copy is left out |
+| GET, POST, DELETE | `/fx-rates`, `/fx-rates/{id}` | rates an admin types in: `{currency, rate_to_bdt, rate_date, source}`. No outside call. The newest rate on or before the day is used; `/payables` gains `bdt` per group and for `net`, and `/reports/ageing` gains `bdt`, each figure with its rate and date and a `missing` list |
 | GET | `/reports/ageing.csv` | the same as a CSV, formula-safe |
 | POST | `/procurement/upload` | multipart `kind` (`po_lines` or `grns`) and `file` (CSV or XLSX). Invoices citing those POs are checked again |
 | GET, POST | `/goods-receipts` | list receipts; enter one: `{grn_number, po_number, supplier_name, received_on, lines: [{description, quantity}]}`. 409 if that number is already recorded for the PO |

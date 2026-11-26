@@ -73,6 +73,7 @@ Every extracted value points to the line it came from on the page. If the system
 - Bank reconciliation by fixed rules, in order: our `EndToEndId` with the same amount and currency; the invoice number with the same amount and the beneficiary's account or name and only one candidate; one debit for a whole run; a lookalike is only a suggestion. A bank fee, another currency, another account, two candidates, a second debit, a date before the bank file and a debit with no payment are always exceptions for a person. Money coming back marks the payment returned. No model takes part
 - An invoice in a bank file is locked, so it cannot be changed or paid twice
 - Accounts payable ageing: current, 1 to 30, 31 to 60, 61 to 90 and over 90 days past due, per supplier and currency, credit notes taken off, with a CSV export
+- Taka equivalents in What is due and the ageing, from rates an admin types in (nothing fetched from outside), with the rate and its date beside every converted figure; a currency without a rate is named and left out
 - A supplier's statement of account (CSV, XLSX or a digital PDF) checked against our books: invoices we never got, amounts that differ, payments and credit notes on one side only
 - The whole audit trail (changes, notes, approvals and payment events) as a CSV, filtered by date, invoice, supplier or person
 - Export approved and paid invoices to CSV or to Tally XML vouchers (purchase, payment and debit note), [field mapping here](docs/accounting-export.md)
@@ -87,6 +88,8 @@ Every extracted value points to the line it came from on the page. If the system
 
 **Search and background work**
 - Keyword, semantic and combined search with filters
+- Ask the ledger: a question in English, Bangla or Banglish ("How much do we owe Bengal Steel?", "Overdue invoices above 1 lakh") picks one of six fixed reports and fills its slots; code checks every slot and runs the query, and the answer is the rows and the filter used. The model never writes SQL; without a key, rules answer the common questions
+- Every invoice keeps how it was read (provider, model, prompt hash, schema version, tokens, cost and time), shown under "How this was read"
 - Background workers with per-page retries; a failed page does not stop the rest of the file, and only failed pages are re-run
 - A separate worker for large scans, so a 1,000-page file does not hold up a one-page receipt
 
@@ -264,7 +267,9 @@ Copy `.env.example` to `.env`. The `.env` file is never committed.
 | `GEMINI_API_KEY` | needed only for `gemini`; a free key from Google AI Studio works |
 | `LLM_MODEL`, `LLM_VISION_MODEL` | Gemini models for text and for the image fallback |
 | `LLM_BUDGET_USD` | stops LLM calls once this much has been spent |
-| `API_KEY` | key the web app and clients send in `X-API-Key` |
+| `API_KEY` | key clients send in `X-API-Key`. The web app's server adds it to the browser's calls, so it is never in the page |
+| `LOGIN_RATE_LIMIT`, `UPLOAD_RATE_LIMIT` | sign-in tries and uploads allowed per visitor (default `10/minute` and `30/minute`) |
+| `METRICS_TOKEN` | when set, `/metrics` needs `Authorization: Bearer <token>` |
 | `MAX_UPLOAD_MB`, `MAX_PAGES`, `MAX_SHEET_ROWS` | upload limits |
 | `AUTH_SECRET` | signs reviewer sessions; set a long random value outside local use |
 | `REQUIRE_LOGIN` | `true` by default; corrections, approvals and payment files need a signed-in reviewer |
@@ -277,16 +282,21 @@ Copy `.env.example` to `.env`. The `.env` file is never committed.
 | `INBOX_DIR` | watched folder; files dropped in (a subfolder per sender) are read every minute. `/data/inbox` in Docker (the `./inbox` folder); left empty, nothing is scanned |
 | `IMAP_HOST`, `IMAP_USER`, `IMAP_PASSWORD`, `IMAP_FOLDER` | a mailbox whose unread attachments are read; off unless the first three are set |
 | `DEMO_USERS` | create the demo clerk and approver when nobody exists yet (default `true`) |
+| `DEMO_MODE` | the public demo: one-click clerk and approver with no password shown, uploads and admin changes off, a notice on every page, the inbox off, and a daily reset of all data (default `false`) |
+| `DEMO_UPLOADS`, `DEMO_RESET_HOURS` | allow uploads on the demo anyway; hours between resets (default 24) |
+| `APP_ENV` | `production` refuses to start with the local API key, session secret, database password or demo users |
+
+Health and monitoring: `/health` answers when the process is up, `/ready` when the database is at the newest migration and Redis answers, and `/metrics` serves Prometheus metrics (requests and latency by route, queue depth, payment states, review rate, model calls, tokens, cost and cache hits, grounding failures). `docker compose --profile observability up -d` adds Prometheus and Grafana with a dashboard and alert rules from `ops/`; targets are in [docs/slo.md](docs/slo.md).
 
 ---
 
 ## Tests
 
-- `make test` runs **329 tests** against a real PostgreSQL, with Celery tasks run inline
+- `make test` runs **373 tests** against a real PostgreSQL, with Celery tasks run inline
 - They cover file checks, OCR fallbacks, spreadsheet parsing, extraction and grounding, every validation rule at its tolerance, duplicates, reconciliation, the API, corrections and audit, reprocessing failed pages, recovery of stuck jobs and broken LLM answers
 - And the review side: sign-in and roles, the approval limit and four-eyes rule, supplier memory, changed bank details, ledger and invoice-list sheets, purchase order matching, and payment files checked against the pain.001 structure
 - And the product around it: Bangladeshi amounts, Bangla digits, BIN and Mushak 6.3 checks, supplier files, what is due, payment runs from plan to bank confirmation, the payment state machine and its hash-chained log, two requests at once, migration up and down with old data, Tally and CSV export that balances, notes with mentions, people and personal limits, the inbox folder and mailbox, and bulk approval under the same rules
-- GitHub Actions runs the tests, ruff and the web build on every push, then publishes the `api` and `web` images
+- GitHub Actions runs the tests, ruff and the web build on every push, then a small eval gate: 20 generated invoices read by the offline parser, failing the build if field F1 or the grounding rule drops below `eval/gate_floor.json`. Then it publishes the `api` and `web` images
 
 ---
 

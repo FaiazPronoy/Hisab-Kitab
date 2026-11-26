@@ -199,3 +199,43 @@ Terms such as 2/10 Net 30 are read from the page with their line, like a BIN. Th
 ## 38. Approval rules sit on top of the fixed rules
 
 The approval limit, new bank details and four eyes are checked first and cannot be switched off by a rule. A rule only adds who must approve: one approver or two in order, by amount band, currency and supplier. With no rule the app behaves as before. A delegate's approval is stored as given on behalf of the person away, so the log says both names. Category rules (by expense type) are not built, because invoices carry no category yet.
+
+## 39. A supplier's statement goes through the same matching as the ledger
+
+Context: suppliers send a statement of account; an accountant checks it line by line against the books.
+
+Decision: the statement is read by the bank statement parser (a sheet, or the words of a digital PDF put into columns by their position), and its debits are matched to our invoices with the same `match_ledger` rules as the payment ledger. Credits are matched to confirmed payments by `EndToEndId` or invoice number, then by one exact amount, and to credit notes by number. What is left on either side is listed.
+
+Rejected: OCR of scanned statements (a wrong digit in a statement is worse than asking for the sheet); asking the model to pair lines.
+
+## 40. The audit trail is one CSV from four logs
+
+Changes, notes, approval steps and payment events are kept in their own tables. The export reads all four, sorts by time and filters by date, invoice, supplier and person. Every text cell goes through the same formula guard as the accounting export, so a note that starts with `=` cannot run in a spreadsheet.
+
+## 41. Exchange rates are typed in, never fetched
+
+Context: What is due and the ageing are per currency; a manager wants one figure in taka.
+
+Decision: an admin types a rate and its date; the newest rate on or before the day is used, rounded half up to the paisa, and every converted figure is printed with its rate and date. A currency without a rate is named and left out of the taka total.
+
+Rejected: a live rates API (an outside call, and a rate that changes under a report already printed).
+
+## 42. A run record on every invoice
+
+Each extraction records the provider, model, prompt versions, a hash of every prompt text, a hash of the answer schema, the calls made (and how many came from cache), tokens, cost and time, on the invoice itself. A changed prompt or schema changes its hash, so two results can be compared knowing whether they were read the same way. The record is in the invoice detail, not in lists, to keep lists light.
+
+## 43. Ask the ledger picks a report, it never writes a query
+
+Context: managers ask questions in English, Bangla and Banglish; letting a model write SQL would let a question (or text pasted into it) read or change anything.
+
+Decision: six parameterised queries. Rules (keywords, lakh and crore, Bangla digits and months, fuzzy supplier names) or, when a provider is set, the model choose one and fill its slots as structured output. The same `check()` then validates every slot: the supplier must be on file, amounts positive numbers, months 1 to 12, days 1 to 365. A request to approve, pay, change or delete gets no rows. The answer shows the filter in words, so the reader can see what was asked of the books.
+
+Trade-off: a question outside the six reports gets examples instead of an answer.
+
+## 44. No secret in the browser
+
+The web app's own server proxies `/api/v1/*` to the API and adds the API key from its environment. The browser bundle has no key, page images and the progress stream go through the same proxy, and the API trusts the visitor address the proxy passes only on requests that carry the key. Sign-in tokens still decide who may do what.
+
+## 45. Metrics without a client library
+
+Prometheus text is small enough to write by hand: request counts and latency histograms by route template are kept in the API process, and system-wide gauges (queue depth, payment states, review rate, model calls, cost and cache hits, grounding failures) are read from the database and Redis when scraped, so several API processes report the same values. This avoided a new dependency. OpenTelemetry tracing needs its SDK and is not added without the owner's go-ahead.
