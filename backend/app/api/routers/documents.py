@@ -117,6 +117,8 @@ async def upload(request: Request, files: list[UploadFile] = File(...), role: st
                  db: Session = Depends(get_db), idempotency_key: str | None = Header(None),
                  api_key: str = Depends(require_key)):
     s = get_settings()
+    if s.demo_mode and not s.demo_uploads:
+        raise HTTPException(403, "Uploads are off in the public demo. Use the sample documents already loaded.")
     if role in ("", "auto"):
         role = None
     if role not in (None, *ROLES):

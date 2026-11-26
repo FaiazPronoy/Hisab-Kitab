@@ -141,8 +141,12 @@ def check(inv: dict, meta: dict, items: list[dict], tax_lines: list[dict], flags
     if (meta.get("total") or {}).get("source") == "vision":
         out.append(F("LOW_CONFIDENCE", "warning", "total", "Read from the page image; no text evidence to highlight."))
 
+    if "hidden_text" in flags:
+        out.append(F("HIDDEN_TEXT", "warning", None, "The PDF holds text a reader cannot see (white or tiny). Check it by hand."))
     if "suspicious_content" in flags:
         out.append(F("SUSPICIOUS_CONTENT", "warning", None, "The document contains instruction-like text. Check it by hand."))
+    if "model_unavailable" in flags:
+        out.append(F("MODEL_FALLBACK", "warning", None, "The model was unavailable, so the offline rules read this invoice. Check every field."))
     if "extraction_failed" in flags:
         out.append(F("EXTRACTION_FAILED", "error", None, "The extraction model returned no usable answer."))
     if "long_segment" in flags:

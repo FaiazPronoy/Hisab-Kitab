@@ -1,18 +1,21 @@
-"""Reports an accountant asks for: the accounts payable ageing."""
+"""Reports an accountant asks for: the accounts payable ageing, and the rates
+an admin types in to show it in taka."""
 import csv
 import io
 from datetime import date
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.routers.payruns import UNPAID, _invoice_rows, duplicate_of, is_credit
-from app.db.models import Invoice
+from app.api.deps import Actor, get_actor, not_in_demo
+from app.db.models import FxRate, Invoice
 from app.db.session import get_db
-from app.pipeline import accounting
+from app.pipeline import accounting, fx
 from app.pipeline.ageing import BUCKETS, Open, age
 
 router = APIRouter(tags=["reports"])
@@ -41,7 +44,67 @@ def _open_items(db) -> list[Open]:
 @router.get("/reports/ageing")
 def ageing(as_of: date | None = None, db: Session = Depends(get_db)):
     as_of = as_of or date.today()
-    return {"as_of": str(as_of), "buckets": list(BUCKETS), "currencies": age(_open_items(db), as_of)}
+    data = age(_open_items(db), as_of)
+    return {"as_of": str(as_of), "buckets": list(BUCKETS), "currencies": data, "bdt": ageing_in_bdt(data, fx.load(db), as_of)}
+
+
+def ageing_in_bdt(data: dict, all_rates: list[fx.Rate], as_of: date) -> dict:
+    """Each currency's bucket totals in taka with the rate used, and their sum.
+    A currency without a rate is listed under missing and not added in."""
+    per, missing = {}, []
+    totals = {b: Decimal("0.00") for b in BUCKETS}
+    for ccy, block in data.items():
+        r = fx.pick(all_rates, ccy, as_of)
+        if r is None:
+            missing.append(ccy)
+            continue
+        conv = {b: fx.to_bdt(Decimal(block["totals"][b]), r) for b in BUCKETS}
+        for b in BUCKETS:
+            totals[b] += conv[b]
+        per[ccy] = {"buckets": {b: f"{v:.2f}" for b, v in conv.items()}, "total": f"{sum(conv.values(), Decimal('0.00')):.2f}",
+                    "rate": f"{r.rate.normalize():f}", "rate_date": str(r.on)}
+    return {"currencies": per, "totals": {b: f"{v:.2f}" for b, v in totals.items()},
+            "total": f"{sum(totals.values(), Decimal('0.00')):.2f}", "missing": missing}
+
+
+class RateIn(BaseModel):
+    currency: str = Field(pattern=r"^[A-Z]{3}$")
+    rate_to_bdt: Decimal = Field(gt=0, max_digits=18, decimal_places=6)
+    rate_date: date
+    source: str | None = Field(default=None, max_length=200)
+
+
+def _rate_out(r: FxRate) -> dict:
+    return {"id": r.id, "currency": r.currency, "rate_to_bdt": f"{r.rate_to_bdt.normalize():f}", "rate_date": str(r.rate_date),
+            "source": r.source, "set_by": r.set_by}
+
+
+@router.get("/fx-rates")
+def list_rates(db: Session = Depends(get_db)):
+    return [_rate_out(r) for r in db.scalars(select(FxRate).order_by(FxRate.currency, FxRate.rate_date.desc()))]
+
+
+@router.post("/fx-rates", status_code=201, dependencies=[Depends(not_in_demo)])
+def add_rate(body: RateIn, db: Session = Depends(get_db), actor: Actor = Depends(get_actor)):
+    """An admin types a rate in; nothing is fetched from outside."""
+    if not actor.is_admin:
+        raise HTTPException(403, "Only an admin can set rates.")
+    if body.currency == "BDT":
+        raise HTTPException(422, "Taka needs no rate.")
+    r = FxRate(**body.model_dump(), set_by=actor.name)
+    db.add(r)
+    db.commit()
+    return _rate_out(r)
+
+
+@router.delete("/fx-rates/{rate_id}", status_code=204, dependencies=[Depends(not_in_demo)])
+def drop_rate(rate_id: int, db: Session = Depends(get_db), actor: Actor = Depends(get_actor)):
+    if not actor.is_admin:
+        raise HTTPException(403, "Only an admin can set rates.")
+    r = db.get(FxRate, rate_id)
+    if r:
+        db.delete(r)
+        db.commit()
 
 
 @router.get("/reports/ageing.csv")

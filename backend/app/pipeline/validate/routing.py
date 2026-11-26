@@ -16,7 +16,7 @@ def route(findings: list[dict], meta: dict, pages_failed: int = 0, flags: list[s
         m = meta.get(k) or {}
         if m.get("value_norm") in (None, "") and m.get("source") != "user":
             return "needs_review"
-    if pages_failed or "suspicious_content" in flags:
+    if pages_failed or ("suspicious_content" in flags or "hidden_text" in flags) or "model_unavailable" in flags:
         return "needs_review"
     if any(f["rule_code"].startswith("DUP_") for f in findings):
         return "needs_review"

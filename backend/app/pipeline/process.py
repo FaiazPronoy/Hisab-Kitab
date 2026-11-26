@@ -134,11 +134,16 @@ def process_page(db, doc: Document, page: Page, pdf=None, frames=None, image_pat
     s = get_settings()
     t0 = time.monotonic()
     img = None
+    extra: dict = {}
     if doc.kind == "pdf":
         pg = pdf[page.page_no - 1]
         page.width, page.height = pg.rect.width, pg.rect.height
         source, reason, raw = pdf_mod.classify_page(pg)
         page.reason = reason
+        # what a reader cannot see on the page, and the file's own metadata, are checked for instructions too
+        extra = {"hidden": pdf_mod.hidden_text(pg)}
+        if page.page_no == 1:
+            extra["meta"] = pdf_mod.metadata_text(pdf)
         if source == "text_layer":
             page.source, page.ocr_conf = "text_layer", 1.0
             _page_from_words(page, pdf_mod.text_words(pg, raw))
@@ -171,6 +176,9 @@ def process_page(db, doc: Document, page: Page, pdf=None, frames=None, image_pat
             _page_from_words(page, res["words"])
         page.source = "ocr"
         del img
+    # kept beside the lines after they are built, whether from the text layer or from OCR
+    if extra.get("hidden") or extra.get("meta"):
+        page.lines = {**(page.lines or {}), **{k: v for k, v in extra.items() if v}}
     page.duration_ms = int((time.monotonic() - t0) * 1000)
 
 
@@ -319,8 +327,11 @@ def _maybe_map_columns(db, sh):
         if len(headers) < 3 or len(sh.rows) - r < 4:
             continue
         sample = "\n".join(" | ".join("" if c is None else str(c) for c in x) for x in sh.rows[r + 1:r + 6])
-        out = call_structured(db, purpose="columns", version=prompts.COLUMNS_VERSION, schema=ColumnMapOut,
-                              user=prompts.COLUMNS_USER.format(headers=headers, rows=sample))
+        try:
+            out = call_structured(db, purpose="columns", version=prompts.COLUMNS_VERSION, schema=ColumnMapOut,
+                                  user=prompts.COLUMNS_USER.format(headers=headers, rows=sample))
+        except LlmError:
+            return  # without the model the sheet is read as cells, and a person maps it
         if not out:
             return
         cols = {k: row.index(v) for k, v in out.mapping.items() if v in row}
@@ -454,6 +465,8 @@ def _save_invoice(db, doc, pages, result, **loc):
         inv.supplier_bin, inv.bin_evidence = result["bin"]["value"][:20], result["bin"]
     if result.get("terms"):
         inv.payment_terms = result["terms"]
+    if result.get("run"):
+        inv.run_record = result["run"]
     if result.get("original"):
         inv.related_invoice_number, inv.related_evidence = result["original"]["value"][:100], result["original"]
     db.add(inv)

@@ -140,7 +140,10 @@ def sweep(self, timeout_seconds: int = 900):
 @celery.task(bind=True, acks_late=True)
 def inbox(self):
     """Reads the watched folder and, if one is set up, the mailbox."""
+    from app.core.config import get_settings
     from app.pipeline import inbox as inbox_mod
+    if get_settings().demo_mode:
+        return {"skipped": "inbox scanning is off in the public demo"}
     with SessionLocal() as db:
         return {"folder": inbox_mod.scan_folder(db), "mail": inbox_mod.fetch_mail(db)}
 
@@ -154,3 +157,10 @@ def remind(self):
         n = approval.remind(db, get_settings().approval_reminder_days)
         db.commit()
         return {"reminders": n}
+
+
+@celery.task(bind=True, acks_late=True)
+def demo_reset(self):
+    """Wipes and reloads the public demo; does nothing unless DEMO_MODE is on."""
+    from app.pipeline import demo
+    return {"reset": demo.reset()}

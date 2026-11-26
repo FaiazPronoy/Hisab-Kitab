@@ -1,5 +1,7 @@
 """Bank statements against real payments, through the API: confirm by
 reference, never confirm a wrong amount, find returns, add no line twice."""
+import csv
+import io
 import random
 from decimal import Decimal
 
@@ -104,9 +106,13 @@ def test_a_bangladeshi_csv_with_a_saved_mapping_confirms_by_invoice_number(clien
     assert client.post("/api/v1/bank-profiles", headers=H, json=prof).status_code == 201
     from datetime import date
     day = date.today().strftime("%d/%m/%Y")
-    csv_text = ("Txn Date,Particulars,Beneficiary,Withdrawal,Deposit\n"
-                f"{day},EFT {invs[0]['invoice_number']} supplier payment,{item['creditor_name']},\"{item['amount']}\",\n"
-                f"{day},=HYPERLINK(\"http://evil\") fee,Unknown Payee,\"12.00\",\n")
+    # written with the csv module: a supplier name such as "Jones, Lee and Jones" holds a comma
+    buf = io.StringIO()
+    csv.writer(buf, lineterminator="\n").writerows([
+        ["Txn Date", "Particulars", "Beneficiary", "Withdrawal", "Deposit"],
+        [day, f"EFT {invs[0]['invoice_number']} supplier payment", item["creditor_name"], item["amount"], ""],
+        [day, '=HYPERLINK("http://evil") fee', "Unknown Payee", "12.00", ""]])
+    csv_text = buf.getvalue()
     body = upload(client, H, "sonali.csv", csv_text.encode(), profile="Test Sonali export").json()
     assert body["reconciliation"].get("confirm") == 1 and body["reconciliation"].get("unmatched") == 1
     assert client.get(f"/api/v1/payment-items/{item['id']}", headers=H).json()["status"] == "confirmed"

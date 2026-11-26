@@ -1,6 +1,7 @@
 """Adds or updates a reviewer.
 
     docker compose run --rm api python -m scripts.create_user nadia "Nadia Rahman" clerk <password>
+    docker compose run --rm api python -m scripts.create_user farhan "Farhan Hossain" approver <password> --admin
 """
 import sys
 
@@ -26,7 +27,8 @@ def ensure_user(username: str, name: str, role: str, password: str, is_admin: bo
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 5:
+    args = [a for a in sys.argv[1:] if a != "--admin"]
+    if len(args) != 4:
         raise SystemExit(__doc__)
-    ensure_user(*sys.argv[1:])
-    print(f"saved {sys.argv[1]}")
+    ensure_user(*args, is_admin="--admin" in sys.argv[1:])
+    print(f"saved {args[0]}" + (" as an admin" if "--admin" in sys.argv[1:] else ""))

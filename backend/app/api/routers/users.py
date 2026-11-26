@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import Actor, get_actor
+from app.api.deps import Actor, get_actor, not_in_demo
 from app.api.routers.auth import limit_for
 from app.core.auth import hash_password
 from app.db.models import ApprovalRule, Delegation, User
@@ -54,7 +54,7 @@ def list_users(db: Session = Depends(get_db), _a: Actor = Depends(admin)):
     return [_out(u) for u in db.scalars(select(User).order_by(User.active.desc(), User.name))]
 
 
-@router.post("/users", status_code=201)
+@router.post("/users", status_code=201, dependencies=[Depends(not_in_demo)])
 def add_user(body: UserIn, db: Session = Depends(get_db), _a: Actor = Depends(admin)):
     if body.role not in ROLES:
         raise HTTPException(422, "role must be clerk or approver.")
@@ -68,7 +68,7 @@ def add_user(body: UserIn, db: Session = Depends(get_db), _a: Actor = Depends(ad
     return _out(u)
 
 
-@router.patch("/users/{user_id}")
+@router.patch("/users/{user_id}", dependencies=[Depends(not_in_demo)])
 def change_user(user_id: int, body: UserPatch, db: Session = Depends(get_db), actor: Actor = Depends(admin)):
     u = db.get(User, user_id)
     if not u:
@@ -137,7 +137,7 @@ def list_rules(db: Session = Depends(get_db)):
     return [_rule_out(r) for r in db.scalars(select(ApprovalRule).order_by(ApprovalRule.priority, ApprovalRule.id))]
 
 
-@router.post("/approval-rules", status_code=201)
+@router.post("/approval-rules", status_code=201, dependencies=[Depends(not_in_demo)])
 def add_rule(body: RuleIn, db: Session = Depends(get_db), actor: Actor = Depends(get_actor)):
     admin(actor)
     _check_rule(db, body)
@@ -147,7 +147,7 @@ def add_rule(body: RuleIn, db: Session = Depends(get_db), actor: Actor = Depends
     return _rule_out(r)
 
 
-@router.delete("/approval-rules/{rule_id}", status_code=204)
+@router.delete("/approval-rules/{rule_id}", status_code=204, dependencies=[Depends(not_in_demo)])
 def drop_rule(rule_id: int, db: Session = Depends(get_db), actor: Actor = Depends(get_actor)):
     admin(actor)
     r = db.get(ApprovalRule, rule_id)
@@ -169,7 +169,7 @@ def list_delegations(db: Session = Depends(get_db)):
             for d in db.scalars(select(Delegation).order_by(Delegation.starts_on.desc()))]
 
 
-@router.post("/delegations", status_code=201)
+@router.post("/delegations", status_code=201, dependencies=[Depends(not_in_demo)])
 def add_delegation(body: DelegationIn, db: Session = Depends(get_db), actor: Actor = Depends(get_actor)):
     """An admin, or the person going away, hands approvals to someone for a few days."""
     if not actor.is_admin and actor.user_id != body.from_user_id:

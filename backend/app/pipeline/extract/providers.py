@@ -1,11 +1,13 @@
 """LLM access. Every call goes through call_structured(), which caches by
 (prompt version, model, input), enforces a spend cap, rate-limits and logs
 tokens and cost. Only IDs and counts are logged, never document text."""
+import contextvars
 import hashlib
 import json
 import logging
 import threading
 import time
+from contextlib import contextmanager
 
 from pydantic import BaseModel, ValidationError
 
@@ -36,6 +38,75 @@ class LlmError(Exception):
 class BudgetExceeded(LlmError):
     def __init__(self):
         super().__init__("LLM budget reached", transient=False)
+
+
+class CircuitOpen(LlmError):
+    def __init__(self, until: float):
+        super().__init__("the model is resting after repeated failures", transient=False)
+        self.until = until
+
+
+class Breaker:
+    """A circuit breaker shared by every process through Redis (in-process
+    when Redis is down). After FAILS model calls in a row fail, no call is
+    made for OPEN_SECONDS; then one call is let through to test the model."""
+    FAILS, OPEN_SECONDS = 5, 120
+    _local = {"fails": 0, "open_until": 0.0, "last_error": None}
+
+    def _r(self):
+        return _get_redis()
+
+    def state(self) -> dict:
+        now = time.time()
+        rc = self._r()
+        if rc:
+            try:
+                fails = int(rc.get("docintel:llm:breaker:fails") or 0)
+                until = float(rc.get("docintel:llm:breaker:open_until") or 0)
+                last = (rc.get("docintel:llm:breaker:last_error") or b"").decode() or None
+                return {"state": "open" if until > now else ("half_open" if until else "closed"), "failures_in_a_row": fails,
+                        "open_until": until or None, "last_error": last}
+            except Exception as e:
+                _redis_failed(e)
+        st = self._local
+        until = st["open_until"]
+        return {"state": "open" if until > now else ("half_open" if until else "closed"), "failures_in_a_row": st["fails"],
+                "open_until": until or None, "last_error": st["last_error"]}
+
+    def check(self):
+        st = self.state()
+        if st["state"] == "open":
+            raise CircuitOpen(st["open_until"])
+
+    def failed(self, err: str):
+        rc = self._r()
+        if rc:
+            try:
+                n = rc.incr("docintel:llm:breaker:fails")
+                rc.set("docintel:llm:breaker:last_error", err[:200])
+                if n >= self.FAILS:
+                    rc.set("docintel:llm:breaker:open_until", time.time() + self.OPEN_SECONDS)
+                return
+            except Exception as e:
+                _redis_failed(e)
+        st = self._local
+        st["fails"] += 1
+        st["last_error"] = err[:200]
+        if st["fails"] >= self.FAILS:
+            st["open_until"] = time.time() + self.OPEN_SECONDS
+
+    def ok(self):
+        rc = self._r()
+        if rc:
+            try:
+                rc.delete("docintel:llm:breaker:fails", "docintel:llm:breaker:open_until", "docintel:llm:breaker:last_error")
+                return
+            except Exception as e:
+                _redis_failed(e)
+        self._local.update(fails=0, open_until=0.0, last_error=None)
+
+
+breaker = Breaker()
 
 
 class TokenBucket:
@@ -323,6 +394,26 @@ def cost_of(model: str, tin: int, tout: int) -> float:
     return (tin * pin + tout * pout) / 1_000_000
 
 
+_run: contextvars.ContextVar[list | None] = contextvars.ContextVar("llm_run", default=None)
+
+
+@contextmanager
+def recording():
+    """Collects every model call made inside the block, for the run record."""
+    calls: list[dict] = []
+    tok = _run.set(calls)
+    try:
+        yield calls
+    finally:
+        _run.reset(tok)
+
+
+def _note(**kw):
+    calls = _run.get()
+    if calls is not None:
+        calls.append(kw)
+
+
 def call_structured(db, *, purpose: str, version: str, schema: type[BaseModel], user: str,
                     system: str = "", image: bytes | None = None, vision: bool = False) -> BaseModel | None:
     """Returns a validated schema instance, or None after one retry on bad JSON."""
@@ -360,6 +451,8 @@ def call_structured(db, *, purpose: str, version: str, schema: type[BaseModel], 
         try:
             out = schema.model_validate(hit.response)
             _record_llm_call(prompt_version=version, model=model, purpose=purpose, input_hash=key, cached=True)
+            _note(provider=provider.name, model=model, purpose=purpose, version=version, cached=True,
+                  tokens_in=0, tokens_out=0, cost=0.0, latency_ms=0, ok=True)
             return out
         except ValidationError:
             pass
@@ -367,6 +460,23 @@ def call_structured(db, *, purpose: str, version: str, schema: type[BaseModel], 
     curr_user = user
     bad_json_retries = 0
     _, sem = _limits()
+    if provider.name != "mock":
+        breaker.check()
+    try:
+        out = _call_with_retries(db, provider, s, model, system, user, curr_user, schema, image, purpose, version, key, sem,
+                                 bad_json_retries)
+    except BudgetExceeded:
+        raise
+    except LlmError as e:
+        if provider.name != "mock":
+            breaker.failed(str(e))
+        raise
+    if provider.name != "mock":
+        breaker.ok()
+    return out
+
+
+def _call_with_retries(db, provider, s, model, system, user, curr_user, schema, image, purpose, version, key, sem, bad_json_retries):
     for attempt in (1, 2, 3, 4):
         if provider.name != "mock":
             if get_total_spent(db) >= s.llm_budget_usd:
@@ -391,6 +501,8 @@ def call_structured(db, *, purpose: str, version: str, schema: type[BaseModel], 
         _record_llm_call(prompt_version=version, model=model, purpose=purpose, input_hash=key,
                          response=out.model_dump() if out else None,
                          tokens_in=tin, tokens_out=tout, cost=cost, latency_ms=ms, cached=False)
+        _note(provider=provider.name, model=model, purpose=purpose, version=version, cached=False,
+              tokens_in=tin, tokens_out=tout, cost=cost, latency_ms=ms, ok=out is not None)
         jlog(logger, "llm call", stage=purpose, model=model, tokens_in=tin, tokens_out=tout, attempt=attempt,
              duration_ms=ms, cached=False)
         if out is not None:

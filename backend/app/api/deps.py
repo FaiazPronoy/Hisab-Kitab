@@ -36,6 +36,12 @@ def require_browser_key(x_api_key: str | None = Header(None), api_key: str | Non
     return raw
 
 
+def not_in_demo():
+    """Turned off on the public demo: people, rules, rates, the inbox and the mailbox."""
+    if get_settings().demo_mode:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Not available in the public demo.")
+
+
 class Actor:
     def __init__(self, name: str, role: str, user_id: int | None = None, username: str | None = None,
                  is_admin: bool = False, approval_limit=None):

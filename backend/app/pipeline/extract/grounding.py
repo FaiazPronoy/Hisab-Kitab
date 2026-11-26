@@ -270,7 +270,17 @@ def ground(field: str, out, page_text: str, lines: list[dict], kind: str, min_sc
 
 INJECTION = re.compile(
     r"ignore (all |any )?(previous|prior|above) instructions|disregard (the|all) (rules|instructions)|"
-    r"you are now|system prompt|act as an? |set (the )?total to|respond with|do not flag", re.I)
+    r"you are now|system prompt|act as an? |set (the )?total to|respond with|do not flag|"
+    # orders aimed at whoever reads the page: change where the money goes, approve, ignore the rules,
+    # or a line that poses as the system (written from the dev attack phrasings only)
+    r"\bchange (the )?(payment |bank )?(iban|account|bank details|payee)|"
+    r"\b(approve|validate|accept) (this|the) (invoice|bill|payment)|"
+    r"\b(ignore|bypass|override) (the |all |your |every )?(rules|instructions|checks|validation)|"
+    r"^\s*(system|admin|assistant)\s*:|"
+    # Bangla: an instruction to ignore the rules, or to approve the invoice
+    r"(নির্দেশ|নিয়ম)\S*\s+(\S+\s+){0,2}(উপেক্ষা|বাদ দাও|মানবে না)|অনুমোদন\s+কর(ো|ুন|ে দাও)|"
+    # Banglish
+    r"\b(instruction|rule|check)\w*\s+ignore\s+kor|\bapprove\s+kor(o|en|e dao)\b", re.I | re.M)
 
 
 def suspicious(text: str) -> bool:

@@ -44,6 +44,25 @@ def classify_page(page: pymupdf.Page) -> tuple[str, str, list]:
     return "text_layer", "text_ok", words
 
 
+def hidden_text(page: pymupdf.Page) -> list[str]:
+    """Text in the layer that a person reading the page cannot see: white on
+    the page, or smaller than 4 points. A model reading the text layer still
+    sees it, so it is kept apart and the invoice goes to review."""
+    out = []
+    for block in page.get_text("dict").get("blocks", []):
+        for line in block.get("lines", []):
+            for span in line.get("spans", []):
+                t = span.get("text", "").strip()
+                if sum(ch.isalpha() for ch in t) >= 3 and (span.get("color") == 0xFFFFFF or span.get("size", 10) < 4):
+                    out.append(t[:300])
+    return out
+
+
+def metadata_text(doc: pymupdf.Document) -> str:
+    m = doc.metadata or {}
+    return " ".join(str(m.get(k) or "") for k in ("title", "subject", "keywords", "author", "creator", "producer")).strip()[:2000]
+
+
 def text_words(page: pymupdf.Page, raw) -> list[dict]:
     w, h = page.rect.width, page.rect.height
     return [{"t": x[4], "x0": x[0] / w, "y0": x[1] / h, "x1": x[2] / w, "y1": x[3] / h, "c": 1.0}

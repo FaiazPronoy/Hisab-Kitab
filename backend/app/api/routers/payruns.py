@@ -18,7 +18,7 @@ from app.api.deps import Actor, get_actor
 from app.api.routers.payments import build_batch
 from app.api.serialize import inv_summary
 from app.db.models import Correction, Document, Invoice, PaymentItem, PaymentRun, ValidationResult
-from app.pipeline import credit, payment_state
+from app.pipeline import credit, fx, payment_state
 from app.pipeline.extract import terms
 from app.db.session import get_db
 
@@ -142,6 +142,10 @@ def payables(today: date | None = None, db: Session = Depends(get_db)):
     # what is owed once the open credit notes are taken off
     out["net"] = _totals([i for g in out if g != "net" for i in counted[g]], due)
     out["duplicates_left_out"] = len(dups)
+    # taka equivalents from the rates an admin typed in, each with its rate and date
+    known = fx.load(db)
+    out["bdt"] = {g: fx.convert_totals(out[g]["totals"], known, today) for g in (*GROUPS, "credits", "awaiting_bank")}
+    out["bdt"]["net"] = fx.convert_totals(out["net"], known, today)
     return {"today": str(today), **out}
 
 

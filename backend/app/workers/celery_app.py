@@ -1,5 +1,5 @@
 from celery import Celery
-from celery.signals import worker_process_init
+from celery.signals import task_postrun, task_prerun, worker_process_init
 
 from app.core.config import get_settings
 from app.core.logging import setup_logging
@@ -39,6 +39,11 @@ celery.conf.update(
             "task": "app.workers.tasks.remind",
             "schedule": 3600.0,
         },
+        # the public demo only: the task does nothing unless DEMO_MODE is on
+        "reset-the-public-demo": {
+            "task": "app.workers.tasks.demo_reset",
+            "schedule": float(s.demo_reset_hours * 3600),
+        },
     },
     task_always_eager=s.celery_eager,
     task_eager_propagates=True,
@@ -49,3 +54,16 @@ celery.conf.update(
 @worker_process_init.connect
 def _init(**_):
     setup_logging()
+
+
+@task_prerun.connect
+def _job_start(task_id=None, **_):
+    """Every log line a task writes carries its job id."""
+    from app.core.logging import job_id
+    job_id.set(task_id)
+
+
+@task_postrun.connect
+def _job_end(**_):
+    from app.core.logging import job_id
+    job_id.set(None)

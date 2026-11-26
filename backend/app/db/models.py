@@ -100,6 +100,7 @@ class Invoice(Base):
     total: Mapped[Decimal | None] = mapped_column(Money)
     tax_lines: Mapped[list | None] = mapped_column(JSONB)
     overall_confidence: Mapped[float | None] = mapped_column(Float)
+    run_record: Mapped[dict | None] = mapped_column(JSONB)  # provider, model, prompt and schema versions, tokens, cost, time
     boundary_confidence: Mapped[float | None] = mapped_column(Float)
     flags: Mapped[list | None] = mapped_column(JSONB)
     bank_account: Mapped[str | None] = mapped_column(String(64))
@@ -596,6 +597,20 @@ class GoodsReceiptLine(Base):
     grn_id: Mapped[int] = mapped_column(ForeignKey("goods_receipts.id", ondelete="CASCADE"), index=True)
     description: Mapped[str] = mapped_column(Text)
     quantity: Mapped[Decimal] = mapped_column(Money)
+
+
+class FxRate(Base):
+    """A rate an admin types in: one unit of the currency in taka on a date.
+    Never fetched from outside; the newest rate on or before a day is used."""
+    __tablename__ = "fx_rates"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    currency: Mapped[str] = mapped_column(String(3), index=True)
+    rate_to_bdt: Mapped[Decimal] = mapped_column(Numeric(18, 6))
+    rate_date: Mapped[date] = mapped_column(Date)
+    source: Mapped[str | None] = mapped_column(String(200))
+    set_by: Mapped[str | None] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 # the database itself refuses to change or delete a payment event

@@ -29,6 +29,7 @@ class Settings(BaseSettings):
 
     max_upload_mb: int = 60
     upload_rate_limit: str = "30/minute"
+    login_rate_limit: str = "10/minute"
     max_files_per_request: int = 50
     max_pages: int = 1500
     max_sheet_rows: int = 200_000
@@ -59,6 +60,26 @@ class Settings(BaseSettings):
     tally_vds_ledger: str = "VAT Deducted at Source"
     # an invoice waiting longer than this for review or approval gets a reminder note
     approval_reminder_days: int = 3
+    # Prometheus scrape: when set, /metrics needs "Authorization: Bearer <token>"
+    metrics_token: str = ""
+    # public demo: synthetic data, one-click roles with no password, uploads and admin changes off, a daily reset
+    demo_mode: bool = False
+    demo_uploads: bool = False
+    demo_reset_hours: int = 24
+    app_env: str = "development"
+
+    def production_problems(self) -> list[str]:
+        """Settings that must not reach a production server."""
+        out = []
+        if self.api_key in ("", "local-dev-key") or len(self.api_key) < 24:
+            out.append("API_KEY is the local one or too short")
+        if len(self.auth_secret) < 32 or self.auth_secret.startswith("change-me"):
+            out.append("AUTH_SECRET is the local one or too short")
+        if "docintel:docintel@" in self.database_url:
+            out.append("the database password is the local one")
+        if self.demo_users and not self.demo_mode:
+            out.append("DEMO_USERS is on outside the public demo")
+        return out
     tally_tds_ledger: str = "TDS Payable"
 
     # inbox import: files dropped into this folder (a subfolder per sender) are read as uploads; empty turns it off

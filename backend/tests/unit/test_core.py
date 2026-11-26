@@ -160,3 +160,12 @@ def test_injection_text_is_flagged():
 
 def test_decimal_math_not_float():
     assert parse_amount("0.10") + parse_amount("0.20") == D("0.30")
+
+
+def test_production_refuses_local_secrets():
+    from app.core.config import Settings
+    local = Settings(api_key="local-dev-key", auth_secret="change-me-local-dev-secret",
+                     database_url="postgresql+psycopg://docintel:docintel@db/docintel", demo_users=True)
+    assert len(local.production_problems()) == 4
+    ok = Settings(api_key="k" * 40, auth_secret="s" * 48, database_url="postgresql+psycopg://hisab:long-random@db/hisab", demo_users=False)
+    assert ok.production_problems() == []

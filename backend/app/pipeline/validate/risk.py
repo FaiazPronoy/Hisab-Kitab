@@ -4,6 +4,7 @@ supplier never seen before. History means this supplier's invoices that were
 approved or passed every check, so one bad invoice cannot vouch for another."""
 from statistics import median
 
+from rapidfuzz import fuzz
 from sqlalchemy import select
 
 from app.core.config import validation_config
@@ -12,6 +13,7 @@ from app.pipeline.extract.bank import mask
 from app.pipeline.validate.rules import F
 
 TRUSTED = ("approved", "auto_validated")
+LOOKALIKE_MIN = 92  # rapidfuzz ratio of the two supplier keys: one or two letters apart in a name of 15 or more
 
 
 def history(db, inv: Invoice) -> list[Invoice]:
@@ -23,12 +25,27 @@ def history(db, inv: Invoice) -> list[Invoice]:
     return list(db.scalars(q))
 
 
+def lookalike(db, inv: Invoice) -> str | None:
+    """A trusted supplier whose key differs from this one by a letter or two."""
+    q = (select(Invoice.supplier_name, Invoice.supplier_norm).where(Invoice.status.in_(TRUSTED), Invoice.supplier_norm.is_not(None),
+                                                                     Invoice.supplier_norm != inv.supplier_norm).distinct())
+    for name, key in db.execute(q):
+        if len(key) >= 6 and fuzz.ratio(key, inv.supplier_norm) >= LOOKALIKE_MIN:
+            return name
+    return None
+
+
 def find(db, inv: Invoice) -> list[dict]:
     cfg = validation_config()["risk"]
     if not inv.supplier_norm:
         return []
     past = history(db, inv)
     if not past:
+        twin = lookalike(db, inv)
+        if twin:
+            return [F("SUPPLIER_LOOKALIKE", "error", "supplier_name",
+                      f"A new supplier whose name is almost the same as {twin}, which we already pay. "
+                      "Check it is not someone posing as them before paying.", expected=twin, actual=inv.supplier_name)]
         return [F("NEW_SUPPLIER", "info", "supplier_name", "First invoice from this supplier; there is no history to compare with.")]
     out = []
     known = {p.bank_account for p in past if p.bank_account}

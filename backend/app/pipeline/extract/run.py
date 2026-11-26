@@ -1,8 +1,11 @@
 """One invoice segment in, grounded and normalized fields out.
 Order: regex hints, one LLM call, a targeted pass for a missing key field,
 and vision only as a last resort on poorly read scans."""
+import hashlib
+import json
 import re
-from datetime import date
+import time
+from datetime import date, datetime, timezone
 
 from app.core.config import validation_config
 from app.pipeline.extract import notes, prompts, terms
@@ -14,7 +17,7 @@ from app.pipeline.extract.normalize import (
 )
 from app.pipeline import memory
 from app.pipeline.extract.bank import find_bank, find_bin, is_mushak
-from app.pipeline.extract.providers import call_structured
+from app.pipeline.extract.providers import LlmError, call_structured, recording
 from app.pipeline.extract.schema import AMOUNTS, DATES, SCALARS, Field_, InvoiceOut, LineItemOut
 
 LONG_SEGMENT = 10
@@ -61,25 +64,78 @@ def dedupe_line_items(items: list[LineItemOut]) -> list[LineItemOut]:
     return deduped
 
 
+def _short_hash(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()[:12]
+
+
+# what the model is asked and the shape it must answer in; a change to either changes the hash
+PROMPT_HASH = _short_hash(chr(10).join(str(getattr(prompts, n)) for n in sorted(dir(prompts)) if n.isupper()))
+SCHEMA_VERSION = _short_hash(json.dumps(InvoiceOut.model_json_schema(), sort_keys=True))
+
+
+def run_record(calls: list[dict], seconds: float) -> dict:
+    """How this invoice was read: provider, model, prompt and schema versions,
+    tokens, cost and time, so the result can be traced and reproduced."""
+    return {
+        "provider": calls[0]["provider"] if calls else None,
+        "models": sorted({c["model"] for c in calls}),
+        "prompt_versions": sorted({c["version"] for c in calls}),
+        "prompt_hash": PROMPT_HASH, "schema_version": SCHEMA_VERSION,
+        "calls": len(calls), "cached_calls": sum(c["cached"] for c in calls),
+        "purposes": [c["purpose"] for c in calls],
+        "tokens_in": sum(c["tokens_in"] for c in calls), "tokens_out": sum(c["tokens_out"] for c in calls),
+        "cost_usd": round(sum(c["cost"] for c in calls), 6), "model_ms": sum(c["latency_ms"] for c in calls),
+        "total_ms": int(seconds * 1000), "read_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    }
+
+
+def _offline(user: str) -> InvoiceOut | None:
+    from app.pipeline.extract import mock_parser
+    try:
+        return InvoiceOut.model_validate_json(mock_parser.answer(InvoiceOut, user))
+    except Exception:
+        return None
+
+
 def extract_segment(db, pages, image_loader=None, force_vision: bool = False) -> dict:
+    t0 = time.monotonic()
+    with recording() as calls:
+        result = _extract_segment(db, pages, image_loader, force_vision)
+    result["run"] = run_record(calls, time.monotonic() - t0)
+    if "model_unavailable" in result["flags"]:
+        result["run"]["fallback"] = "offline rule parser: the model was unavailable"
+    return result
+
+
+def _extract_segment(db, pages, image_loader=None, force_vision: bool = False) -> dict:
     cfg = validation_config()
     min_q = cfg["grounding"]["quote_match_min"]
     full_text = "\n".join(p.text or "" for p in pages)
     lines = [ln for p in pages for ln in (p.lines or {}).get("lines", [])]
     doc = _segment_text(pages)
     flags = []
-    if suspicious(full_text):
+    hidden = [h for p in pages for h in (p.lines or {}).get("hidden", [])]
+    meta = " ".join((p.lines or {}).get("meta", "") for p in pages)
+    if hidden:
+        flags.append("hidden_text")
+    if suspicious(full_text) or suspicious(meta) or any(suspicious(h) for h in hidden):
         flags.append("suspicious_content")
     if len(pages) > LONG_SEGMENT:
         flags.append("long_segment")
     if is_mushak(full_text):
         flags.append("mushak_6_3")
 
-    out = call_structured(db, purpose="extract", version=prompts.EXTRACT_VERSION, schema=InvoiceOut,
-                          system=prompts.EXTRACT_SYSTEM, user=prompts.EXTRACT_USER.format(hints=hints(doc), document=doc))
+    user = prompts.EXTRACT_USER.format(hints=hints(doc), document=doc)
+    try:
+        out = call_structured(db, purpose="extract", version=prompts.EXTRACT_VERSION, schema=InvoiceOut,
+                              system=prompts.EXTRACT_SYSTEM, user=user)
+    except LlmError:
+        # the model is down, over its budget or resting: read with the offline rules and send the invoice to review
+        out = _offline(user)
+        flags.append("model_unavailable")
     if out is None:
         flags.append("extraction_failed")
-        out = InvoiceOut()
+        out = _offline(user) or InvoiceOut()
 
     if len(pages) > LONG_SEGMENT:
         all_items = list(out.line_items)
@@ -88,8 +144,11 @@ def extract_segment(db, pages, image_loader=None, force_vision: bool = False) ->
             chunk = "\n".join(p.layout or "" for p in chunk_pages)
             if not chunk.strip():
                 continue
-            part = call_structured(db, purpose="extract_items", version=prompts.EXTRACT_VERSION, schema=InvoiceOut,
-                                   system=prompts.EXTRACT_SYSTEM, user=prompts.EXTRACT_USER.format(hints="none", document=chunk))
+            try:
+                part = call_structured(db, purpose="extract_items", version=prompts.EXTRACT_VERSION, schema=InvoiceOut,
+                                       system=prompts.EXTRACT_SYSTEM, user=prompts.EXTRACT_USER.format(hints="none", document=chunk))
+            except LlmError:
+                part = None
             if part and part.line_items:
                 all_items.extend(part.line_items)
             elif part is None:
@@ -102,8 +161,11 @@ def extract_segment(db, pages, image_loader=None, force_vision: bool = False) ->
 
     for f in SECOND_PASS:
         if fields[f]["value_raw"] is None and fields[f]["null_reason"] == "not_on_document":
-            again = call_structured(db, purpose=f"missing_{f}", version=prompts.MISSING_VERSION, schema=Field_,
-                                    user=prompts.MISSING_USER.format(field=f, document=doc))
+            try:
+                again = call_structured(db, purpose=f"missing_{f}", version=prompts.MISSING_VERSION, schema=Field_,
+                                        user=prompts.MISSING_USER.format(field=f, document=doc))
+            except LlmError:
+                again = None
             if again and again.value:
                 fields[f] = ground(f, again, full_text, lines, _kind(f), min_q, style=style)
 
@@ -115,8 +177,11 @@ def extract_segment(db, pages, image_loader=None, force_vision: bool = False) ->
     if image_loader and (force_vision or (low_ocr and key_missing)):
         img = image_loader(pages[0])
         if img is not None:
-            vis = call_structured(db, purpose="vision", version=prompts.VISION_VERSION, schema=InvoiceOut,
-                                  user=prompts.VISION_USER, image=img, vision=True)
+            try:
+                vis = call_structured(db, purpose="vision", version=prompts.VISION_VERSION, schema=InvoiceOut,
+                                      user=prompts.VISION_USER, image=img, vision=True)
+            except LlmError:
+                vis = None
             if vis:
                 source = "vision"
                 for f in SCALARS:

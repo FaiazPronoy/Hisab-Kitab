@@ -55,7 +55,7 @@ def inv_summary(i: Invoice) -> dict:
 def inv_detail(i: Invoice, corrections) -> dict:
     out = inv_summary(i)
     out.update({
-        "version": i.version, "flags": i.flags or [], "filename": i.document.filename if i.document else None,
+        "version": i.version, "flags": i.flags or [], "run_record": i.run_record, "filename": i.document.filename if i.document else None,
         "document_role": i.document.role if i.document else None,
         "bank_account": i.bank_account, "bank_evidence": i.bank_evidence,
         "supplier_bin": i.supplier_bin, "bin_evidence": i.bin_evidence, "supplier_key": i.supplier_norm,

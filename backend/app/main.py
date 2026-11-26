@@ -9,9 +9,10 @@ from slowapi.middleware import SlowAPIMiddleware
 from sqlalchemy import text
 
 from app.api.deps import require_key
+from app.api import observe
 from app.api.routers import auth as auth_router
 from app.api.routers import (
-    bank, documents, exports, invoices, metrics, notes, payment_items, payments, payruns, procurement, reconcile, reports, search, suppliers, system,
+    ask, bank, documents, exports, invoices, metrics, notes, payment_items, payments, payruns, procurement, reconcile, reports, search, suppliers, system,
     users,
 )
 from app.core.config import get_settings
@@ -21,6 +22,9 @@ from app.db.session import engine
 
 setup_logging()
 s = get_settings()
+if s.app_env == "production" and s.production_problems():
+    # refuse to start rather than run in production with local secrets
+    raise RuntimeError("Not starting: " + "; ".join(s.production_problems()))
 
 
 @asynccontextmanager
@@ -36,13 +40,31 @@ app = FastAPI(title="Hisab Kitab", version="1.0.0", docs_url="/docs", lifespan=l
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 app.add_middleware(SlowAPIMiddleware)
-app.add_middleware(CORSMiddleware, allow_origins=s.cors_list, allow_methods=["*"], allow_headers=["*"],
+app.add_middleware(CORSMiddleware, allow_origins=s.cors_list, allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+                   allow_headers=["Authorization", "Content-Type", "X-API-Key"],
                    expose_headers=["Content-Disposition", "X-Vouchers", "X-Skipped"])
+
+
+app.middleware("http")(observe.request_context)
+app.include_router(observe.router)
+
+
+@app.middleware("http")
+async def security_headers(request, call_next):
+    """The API serves JSON, page images and files: nothing in it should run
+    scripts, be framed or leak the URL in a Referer."""
+    r = await call_next(request)
+    r.headers.setdefault("X-Content-Type-Options", "nosniff")
+    r.headers.setdefault("Referrer-Policy", "no-referrer")
+    r.headers.setdefault("X-Frame-Options", "DENY")
+    if not request.url.path.startswith(("/docs", "/openapi.json")):  # the API docs page loads its own scripts
+        r.headers.setdefault("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+    return r
 
 
 auth = [Depends(require_key)]
 for r in (auth_router.router, invoices.router, search.router, reconcile.router, metrics.router, payments.router,
-          system.router, suppliers.router, payruns.router, payment_items.router, bank.router, reports.router, procurement.router, exports.router, notes.router, users.router):
+          system.router, suppliers.router, payruns.router, payment_items.router, bank.router, reports.router, procurement.router, exports.router, notes.router, users.router, ask.router):
     app.include_router(r, prefix="/api/v1", dependencies=auth)
 app.include_router(documents.router, prefix="/api/v1")
 
