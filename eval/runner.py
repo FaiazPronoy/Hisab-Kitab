@@ -21,6 +21,7 @@ def _setup_db():
     os.environ["DATABASE_URL"] = eval_url
     os.environ["CELERY_EAGER"] = "true"
     os.environ["UPLOAD_RATE_LIMIT"] = "100000/minute"
+    os.environ["LOGIN_RATE_LIMIT"] = "100000/minute"
     # the runner plays the reviewer through the API key, without a session
     os.environ["REQUIRE_LOGIN"] = "false"
     from sqlalchemy import create_engine, text

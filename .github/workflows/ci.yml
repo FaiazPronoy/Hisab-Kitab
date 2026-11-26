@@ -37,10 +37,16 @@ jobs:
           cache-dependency-path: backend/requirements-dev.txt
       - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr
       - run: pip install -r requirements-dev.txt
+      # known vulnerabilities in the Python dependencies fail the build
+      - run: pip install pip-audit && pip-audit -r requirements.txt
       - run: ruff check app tests ../eval ../scripts
       - run: ln -s ../eval eval && ln -s ../scripts scripts
       - run: alembic upgrade head
       - run: pytest -q --junitxml=test-results/junit.xml --cov=app --cov-report=term
+      # a fixed golden set read by the offline parser; fails if field F1 or grounding drops below eval/gate_floor.json
+      - run: python -m eval.gate
+        env:
+          LLM_PROVIDER: mock
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -60,6 +66,7 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
       - run: npm run lint
       - run: npm test
       - run: npm run build

@@ -1,0 +1,7 @@
+{
+  "n": 20,
+  "macro_f1": 0.9875,
+  "all_key_fields_correct": 0.9,
+  "grounded_share": 1.0,
+  "not_in_text_rate": 0.0126
+}

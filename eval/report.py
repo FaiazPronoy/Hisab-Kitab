@@ -288,6 +288,12 @@ def write(s: dict, path: Path):
         f"Cost per document: ${cost_per_doc:.4f} (${cost_per_doc * 1000:.2f} per 1,000 documents).",
         f"Cost per 1,000 pages: ${cost_per_1k_pages:.2f} (measured across {total_pages} processed pages).",
         "",
+    ]
+    # calibration, the CI gate, Ask the ledger and security come from their own runs (eval/extra_sections.py)
+    from eval import extra_sections
+    repo = Path("/repo") if Path("/repo/docs").exists() else Path(__file__).resolve().parents[1]
+    lines += extra_sections.sections(repo)
+    lines += [
         "## Limitations",
         "",
         "- The main set is synthetic. Layouts are varied but cleaner than real supplier invoices.",
