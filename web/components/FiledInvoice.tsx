@@ -12,10 +12,10 @@ export default function FiledInvoice() {
   return (
     <figure className="relative w-full max-w-[30rem] justify-self-center lg:justify-self-end" aria-label={t("Example: a total and the line it was read from", "উদাহরণ: একটি মোট আর যে লাইন থেকে পড়া")}>
       {/* the folder: a back cover with an index tab */}
-      <div className="absolute -top-7 left-6 h-8 rounded-t-[4px] border border-b-0 border-rule bg-back px-4 pt-1.5 text-xs text-ink2" aria-hidden>
+      <div className="absolute -top-7 left-6 h-8 rounded-t-[4px] border border-b-0 border-rule bg-manila px-4 pt-1.5 text-xs text-ink2" aria-hidden>
         {t("Padma Packaging Ltd", "পদ্মা প্যাকেজিং লিমিটেড")}
       </div>
-      <div className="rounded-[4px] border border-rule bg-back p-4 pb-0 sm:p-6 sm:pb-0">
+      <div className="rounded-[4px] border border-rule bg-manila p-4 pb-0 sm:p-6 sm:pb-0">
         <div className="paper relative -mb-px translate-y-0 rounded-t-[2px] px-5 pt-5 pb-6 text-[12px] text-ink2 sm:rotate-[-0.6deg] sm:px-7">
           <div className="flex items-start justify-between border-b border-ink pb-2">
             <div>

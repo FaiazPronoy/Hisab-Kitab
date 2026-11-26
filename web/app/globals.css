@@ -2,7 +2,8 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* The accountant's file folder: manila paper, charcoal ink, one cobalt pen. */
+/* The accountant's desk: a cool grey desk, white working sheets, charcoal ink and one cobalt pen.
+   Manila is kept for things that really are folders: the page holder, the filed invoice, a supplier file. */
 @theme {
   --color-folder: var(--c-folder);
   --color-back: var(--c-back);
@@ -22,6 +23,7 @@
   --color-passed: var(--c-passed);
   --color-passed-wash: var(--c-passed-wash);
   --color-on-ink: var(--c-on-ink);
+  --color-manila: var(--c-manila);
   --font-sans: var(--hk-sans), var(--hk-bangla), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--hk-mono), var(--hk-bangla), ui-monospace, monospace;
   --font-bangla: var(--hk-bangla), serif;
@@ -30,46 +32,48 @@
 }
 
 :root {
-  --c-folder: #efe6d2;
-  --c-back: #e6dac0;
-  --c-sheet: #fbf8f1;
-  --c-carbon: #f4eedf;
-  --c-ink: #24211c;
-  --c-ink2: #4a4438;
-  --c-muted: #5f584a;
-  --c-rule: #d8ccb1;
-  --c-control: #8c7f63;
+  --c-folder: #eef0f3;
+  --c-back: #e3e6eb;
+  --c-sheet: #ffffff;
+  --c-carbon: #f4f5f8;
+  --c-ink: #1b1f26;
+  --c-ink2: #3d4450;
+  --c-muted: #5a6270;
+  --c-rule: #d6dae1;
+  --c-control: #747d8c;
   --c-cobalt: #1f4fb8;
-  --c-cobalt-wash: #e3e9f7;
+  --c-cobalt-wash: #e4eaf8;
   --c-review: #8a4b00;
-  --c-review-wash: #f6e7cc;
+  --c-review-wash: #f8ecd8;
   --c-failed: #a3241a;
-  --c-failed-wash: #f6dfd9;
+  --c-failed-wash: #f9e2dd;
   --c-passed: #2e6430;
-  --c-passed-wash: #e1ebd7;
-  --c-on-ink: #efe6d2;
+  --c-passed-wash: #e2eedf;
+  --c-on-ink: #ffffff;
+  --c-manila: #efe6d2;
   color-scheme: light;
 }
 
 .dark {
-  --c-folder: #1b1915;
-  --c-back: #141210;
-  --c-sheet: #24211c;
-  --c-carbon: #2c2922;
-  --c-ink: #ede5d3;
-  --c-ink2: #cfc6b2;
-  --c-muted: #a79e8a;
-  --c-rule: #3a3529;
-  --c-control: #857a62;
+  --c-folder: #14171c;
+  --c-back: #0f1216;
+  --c-sheet: #1c2027;
+  --c-carbon: #232830;
+  --c-ink: #e7eaef;
+  --c-ink2: #c4cad4;
+  --c-muted: #9aa2b0;
+  --c-rule: #2f3540;
+  --c-control: #6f7888;
   --c-cobalt: #8faef5;
-  --c-cobalt-wash: #22304f;
+  --c-cobalt-wash: #1e2a44;
   --c-review: #e3a85a;
-  --c-review-wash: #3a2d18;
+  --c-review-wash: #382c19;
   --c-failed: #f08a7e;
-  --c-failed-wash: #3d201c;
+  --c-failed-wash: #3a2120;
   --c-passed: #8cc98e;
-  --c-passed-wash: #1f2f1f;
-  --c-on-ink: #1b1915;
+  --c-passed-wash: #1d2c1f;
+  --c-on-ink: #14171c;
+  --c-manila: #3b3428;
   color-scheme: dark;
 }
 

@@ -4,6 +4,7 @@ import clsx from "clsx";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { api, eventsUrl, type Doc, type InvoiceSummary } from "@/lib/api";
+import { DemoTour } from "@/components/Demo";
 import { Button, Money, PageTitle, Sheet, Spinner, Status, Tab, linkCls } from "@/components/ui";
 import { bnNum, ruleText, useLang } from "@/lib/i18n";
 import { PageTop } from "@/components/bits";
@@ -12,7 +13,9 @@ import FiledInvoice from "@/components/FiledInvoice";
 
 type Row = { key: string; filename: string; id?: string; status: string; error?: string | null; doc?: Doc };
 type System = { extractor: { name: "rules" | "gemini"; model: string | null }; receipts: { rules: number; gemini: number; of: number };
-  documents: number; demo: { state: "idle" | "loading" | "loaded" | "failed"; error: string | null } };
+  documents: number; demo: { state: "idle" | "loading" | "loaded" | "failed"; error: string | null };
+  uploads?: boolean; demo_mode?: boolean;
+  model?: { provider: string; state: "closed" | "open" | "half_open"; failures_in_a_row?: number; open_until?: number | null; last_error?: string | null } };
 const FINAL = ["done", "needs_review", "completed_with_errors", "failed", "rejected"];
 
 function useDocProgress(row: Row, onDoc: (d: Doc) => void) {
@@ -65,15 +68,35 @@ function Extractor({ sys }: { sys: System }) {
   const { t, lang } = useLang();
   const r = sys.receipts;
   if (sys.extractor.name === "gemini") {
-    return <p className="text-sm text-ink2">{t(`Reading with Gemini (${sys.extractor.model}). On 40 real shop receipts it got company, date and total all right on ${r.gemini} of ${r.of}.`,
-      `Gemini (${sys.extractor.model}) দিয়ে পড়া হচ্ছে। ৪০টি আসল দোকানের রসিদে এটি কোম্পানি, তারিখ আর মোট তিনটিই ঠিক পেয়েছে ${r.of}টির ${r.gemini}টিতে।`)}</p>;
+    const m = sys.model;
+    return (
+      <>
+        <details className="text-sm text-ink2">
+          <summary className="cursor-pointer">{t(`Read with Gemini (${sys.extractor.model}).`, `Gemini (${sys.extractor.model}) দিয়ে পড়া।`)} <span className="text-cobalt">{t("What is this?", "এটা কী?")}</span></summary>
+          <p className="mt-1">{t(`On 40 real shop receipts it got company, date and total all right on ${r.gemini} of ${r.of}. Every value it gives must still be found on the page.`,
+            `৪০টি আসল দোকানের রসিদে এটি কোম্পানি, তারিখ আর মোট তিনটিই ঠিক পেয়েছে ${r.of}টির ${r.gemini}টিতে। এর দেওয়া প্রতিটি মান পাতায় খুঁজে পাওয়া যেতে হবে।`)}</p>
+        </details>
+        {/* the circuit breaker: when the model keeps failing, invoices are read offline and sent to review */}
+        {m && m.state !== "closed" && (
+          <p className="mt-2 text-sm text-review" role="status">
+            {m.state === "open"
+              ? t(`Gemini failed ${m.failures_in_a_row} times in a row, so it is resting until ${new Date((m.open_until || 0) * 1000).toLocaleTimeString()}. New invoices are read with the offline rules and sent to review.`,
+                `Gemini পরপর ${bnNum(m.failures_in_a_row || 0, lang)} বার ব্যর্থ হয়েছে, তাই ${new Date((m.open_until || 0) * 1000).toLocaleTimeString()} পর্যন্ত বিরতিতে। নতুন ইনভয়েস অফলাইন নিয়মে পড়া হচ্ছে আর রিভিউতে যাচ্ছে।`)
+              : t("Gemini is being tried again after a rest.", "বিরতির পর Gemini আবার চেষ্টা করা হচ্ছে।")}
+          </p>
+        )}
+      </>
+    );
   }
   return (
-    <p className="text-sm text-ink2">
-      {t(`Reading with the offline rules, because no Gemini key is set. They read printed labels: on 40 real shop receipts they got company, date and total all right on ${r.rules} of ${r.of}, where Gemini got ${r.gemini}. `,
-        `Gemini কী নেই, তাই অফলাইন নিয়ম দিয়ে পড়া হচ্ছে। এগুলো ছাপা লেবেল খোঁজে: ৪০টি আসল দোকানের রসিদে কোম্পানি, তারিখ আর মোট তিনটিই ঠিক পেয়েছে ${bnNum(r.of, lang)}টির ${bnNum(r.rules, lang)}টিতে, যেখানে Gemini পেয়েছে ${bnNum(r.gemini, lang)}টিতে। `)}
-      <a className={linkCls} href="https://github.com/FaiazPronoy/Hisab-Kitab#use-gemini-for-real-documents" target="_blank" rel="noreferrer">{t("How to add a free key", "বিনামূল্যের কী যোগ করার নিয়ম")}</a>
-    </p>
+    <details className="text-sm text-ink2">
+      <summary className="cursor-pointer">{t("Read with the offline rules.", "অফলাইন নিয়মে পড়া।")} <span className="text-cobalt">{t("What is this?", "এটা কী?")}</span></summary>
+      <p className="mt-1">
+        {t(`No Gemini key is set, so printed labels are read by rules. On 40 real shop receipts they got company, date and total all right on ${r.rules} of ${r.of}, where Gemini got ${r.gemini}. `,
+          `Gemini কী নেই, তাই ছাপা লেবেল নিয়ম দিয়ে পড়া হয়। ৪০টি আসল দোকানের রসিদে কোম্পানি, তারিখ আর মোট তিনটিই ঠিক পেয়েছে ${bnNum(r.of, lang)}টির ${bnNum(r.rules, lang)}টিতে, যেখানে Gemini পেয়েছে ${bnNum(r.gemini, lang)}টিতে। `)}
+        <a className={linkCls} href="https://github.com/FaiazPronoy/Hisab-Kitab#use-gemini-for-real-documents" target="_blank" rel="noreferrer">{t("How to add a free key", "বিনামূল্যের কী যোগ করার নিয়ম")}</a>
+      </p>
+    </details>
   );
 }
 
@@ -229,9 +252,9 @@ export default function Inbox() {
     }
   };
 
-  if (sys.data && sys.data.documents === 0 && rows.length === 0) return <Welcome sys={sys.data} />;
-
+  // every hook runs on every render, before any early return
   const m = useQuery({ queryKey: ["metrics"], queryFn: () => api<any>("/metrics/summary"), refetchInterval: 15000 });
+  if (sys.data && sys.data.documents === 0 && rows.length === 0) return <Welcome sys={sys.data} />;
   const waiting = m.data?.needs_review ?? 0;
   const unpaid = m.data?.approved_unpaid ?? 0;
 
@@ -240,11 +263,17 @@ export default function Inbox() {
       <PageTitle title={t("Inbox", "ইনবক্স")} sub={m.data ? t(
         `${waiting} ${waiting === 1 ? "invoice waits" : "invoices wait"} for a reviewer, and ${unpaid} approved ${unpaid === 1 ? "invoice is" : "invoices are"} not paid yet`,
         `${bnNum(waiting, lang)}টি ইনভয়েস রিভিউর অপেক্ষায়, আর ${bnNum(unpaid, lang)}টি অনুমোদিত ইনভয়েস এখনো পরিশোধ হয়নি`) : undefined} />
+      <DemoTour />
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-10 xl:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
         <Pile />
         <aside className="min-w-0 space-y-6" aria-label={t("Add invoices", "ইনভয়েস যোগ করুন")}>
           <Mentions />
-          <div
+          {sys.data?.uploads === false ? (
+            <div className="rounded-[4px] border border-dashed border-control bg-back/60 p-5">
+              <h2 className="text-base font-semibold">{t("Uploads are off in this demo", "এই ডেমোতে আপলোড বন্ধ")}</h2>
+              <p className="mt-1 text-[13px] text-ink2">{t("Every document here is a built-in synthetic sample, so nobody sees another visitor's files.", "এখানের সব ডকুমেন্ট বানানো নমুনা, তাই কেউ অন্যের ফাইল দেখে না।")}</p>
+            </div>
+          ) : <div
             onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
             onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrag(false); }}
             onDrop={(e) => { e.preventDefault(); setDrag(false); send(e.dataTransfer.files); }}
@@ -264,7 +293,7 @@ export default function Inbox() {
                 <option value="purchase_orders">{t("purchase orders", "ক্রয় আদেশ")}</option>
               </select>
             </label>
-          </div>
+          </div>}
           {err && <p className="text-sm text-failed" role="alert">{err}</p>}
           {rows.length > 0 && (
             <Sheet title={t("Just added", "এইমাত্র যোগ করা")}>

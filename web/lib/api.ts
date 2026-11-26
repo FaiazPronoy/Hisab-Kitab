@@ -1,7 +1,7 @@
 import { getSession, setSession } from "@/lib/session";
 
-export const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
-export const KEY = process.env.NEXT_PUBLIC_API_KEY || "local-dev-key";
+// same origin: the web server's proxy (app/api/v1/[...path]) adds the API key, so no secret is in client code
+export const API = "/api/v1";
 
 export async function api<T = any>(path: string, init: RequestInit = {}): Promise<T> {
   const r = await raw(path, init);
@@ -10,7 +10,6 @@ export async function api<T = any>(path: string, init: RequestInit = {}): Promis
 
 export async function raw(path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
-  headers.set("X-API-Key", KEY);
   const s = typeof window !== "undefined" ? getSession() : null;
   if (s) headers.set("Authorization", `Bearer ${s.token}`);
   if (init.body && !(init.body instanceof FormData)) headers.set("Content-Type", "application/json");
@@ -27,8 +26,8 @@ export async function raw(path: string, init: RequestInit = {}): Promise<Respons
   return r;
 }
 
-export const imageUrl = (docId: string, page: number) => `${API}/documents/${docId}/pages/${page}/image?api_key=${KEY}`;
-export const eventsUrl = (docId: string) => `${API}/documents/${docId}/events?api_key=${KEY}`;
+export const imageUrl = (docId: string, page: number) => `${API}/documents/${docId}/pages/${page}/image`;
+export const eventsUrl = (docId: string) => `${API}/documents/${docId}/events`;
 
 export type Doc = {
   id: string; filename: string; kind: string; role?: string | null; status: string; page_count: number; pages_done: number;

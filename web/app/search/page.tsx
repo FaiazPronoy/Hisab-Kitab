@@ -1,5 +1,6 @@
 "use client";
 import clsx from "clsx";
+import { NoMatch } from "@/components/Drawings";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { api } from "@/lib/api";
@@ -90,7 +91,7 @@ export default function Search() {
       {err && <div className="mb-4"><ErrorNote>{err}</ErrorNote></div>}
       {!res ? (
         <p className="text-sm text-ink2">{t("Try INV-, a supplier name, or what was bought, like toner", "INV-, সরবরাহকারীর নাম, বা কী কেনা হয়েছে লিখুন, যেমন টোনার")}</p>
-      ) : res.results.length === 0 ? <Sheet><Empty>{t("Nothing found. Try matching by meaning, or fewer filters.", "কিছু পাওয়া যায়নি। অর্থ দিয়ে মেলান, বা কম ফিল্টার দিন।")}</Empty></Sheet> : (
+      ) : res.results.length === 0 ? <Sheet><Empty art={<NoMatch />}>{t("Nothing found. Try matching by meaning, or fewer filters.", "কিছু পাওয়া যায়নি। অর্থ দিয়ে মেলান, বা কম ফিল্টার দিন।")}</Empty></Sheet> : (
         <Sheet>
           <div className="border-b border-rule px-4 py-3 text-sm text-muted"><span className="num text-ink">{res.results.length}</span> {t(res.results.length === 1 ? "result" : "results", "টি ফল")}</div>
           <ul>

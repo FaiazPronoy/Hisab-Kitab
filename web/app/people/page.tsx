@@ -7,6 +7,7 @@ import { Button, ErrorNote, Loading, Money, PageTitle, Sheet, inputCls } from "@
 import { api } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import ApprovalRules from "@/components/ApprovalRules";
+import FxRates from "@/components/FxRates";
 
 type Person = { id: number; username: string; name: string; role: "clerk" | "approver"; is_admin: boolean; active: boolean;
   approval_limit: string | null; effective_limit: number | null };
@@ -129,6 +130,7 @@ export default function People() {
         <AddPerson />
       </div>
       {q.data && <ApprovalRules people={q.data.filter((p) => p.active)} />}
+      {q.data && <FxRates admin />}
     </>
   );
 }

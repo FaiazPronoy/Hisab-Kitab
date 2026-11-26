@@ -1,13 +1,15 @@
 import clsx from "clsx";
 
-/** A manila folder with its index tab and, inside, the double rule an
- * accountant draws under a final total. Flat, one ink, no fill effects. */
+/** An invoice with its corner folded, a cobalt tick for a checked value and the
+ * double rule an accountant draws under a final total. One ink, one pen. */
 export function FolderMark({ size = 28, className }: { size?: number; className?: string }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" className={className} aria-hidden>
-      <path d="M3 9.5V26a1.5 1.5 0 0 0 1.5 1.5h23A1.5 1.5 0 0 0 29 26V11a1.5 1.5 0 0 0-1.5-1.5H15l-2.6-3.2A1.5 1.5 0 0 0 11.2 5.7H4.5A1.5 1.5 0 0 0 3 7.2Z"
-        fill="var(--color-back)" stroke="var(--color-ink)" strokeWidth="1.6" strokeLinejoin="round" />
-      <path d="M9 17.5h14M9 21h14M9 23.2h14" stroke="var(--color-ink)" strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M7 3.5h12.5L26 10v16.5A1.5 1.5 0 0 1 24.5 28h-16A1.5 1.5 0 0 1 7 26.5V5A1.5 1.5 0 0 1 8.5 3.5Z"
+        fill="var(--color-sheet)" stroke="var(--color-ink)" strokeWidth="1.7" strokeLinejoin="round" />
+      <path d="M19.5 3.5V8.5A1.5 1.5 0 0 0 21 10h5" fill="var(--color-manila)" stroke="var(--color-ink)" strokeWidth="1.7" strokeLinejoin="round" />
+      <path d="M11 21.5h11M11 24.3h11" stroke="var(--color-ink)" strokeWidth="1.7" strokeLinecap="round" />
+      <path d="M11.2 14.6l3 3 6-6.6" fill="none" stroke="var(--color-cobalt)" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

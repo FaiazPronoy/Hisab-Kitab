@@ -4,6 +4,8 @@ import clsx from "clsx";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { AgeingBar, DueStrip } from "@/components/Charts";
+import { InTaka, type BdtTotals } from "@/components/FxRates";
 import { Button, ErrorNote, Loading, Money, PageTitle, Sheet, Status, inputCls } from "@/components/ui";
 import { api } from "@/lib/api";
 import { bnNum, useLang } from "@/lib/i18n";
@@ -15,7 +17,7 @@ type Row = { id: string; supplier_name: string | null; invoice_number: string | 
   due_from_terms?: boolean; discount?: { pct: string; deadline: string; saves: string; days_left: number } | null };
 type Group = { invoices: Row[]; totals: Record<string, string> };
 type Payables = { today: string; overdue: Group; this_week: Group; later: Group; no_due_date: Group; credits: Group; awaiting_bank: Group;
-  net: Record<string, string>; duplicates_left_out: number };
+  net: Record<string, string>; duplicates_left_out: number; bdt?: Record<string, BdtTotals> };
 
 const GROUPS = [
   { key: "overdue", label: ["Overdue", "মেয়াদ পেরিয়েছে"], ink: "text-failed" },
@@ -84,6 +86,7 @@ export default function Due() {
   const router = useRouter();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["payables"], queryFn: () => api<Payables>("/payables") });
+  const ageing = useQuery({ queryKey: ["ageing", "due-page"], queryFn: () => api<{ currencies: Record<string, { totals: Record<string, string> }> }>("/reports/ageing") });
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [when, setWhen] = useState(plus(2));
   const [busy, setBusy] = useState(false);
@@ -103,15 +106,34 @@ export default function Due() {
     }
   };
 
-  const head = <PageTitle title={t("What is due", "কী বাকি")} sub={t("Every unpaid invoice by its due date. Tick approved ones to plan a payment run", "শেষ তারিখ অনুযায়ী সব অপরিশোধিত ইনভয়েস। অনুমোদিতগুলো বেছে পেমেন্ট রান পরিকল্পনা করুন")} />;
+  const head = <PageTitle title={t("What is due", "কী বাকি")} />;
   if (q.isLoading) return <>{head}<Loading rows={6} /></>;
   if (q.isError || !q.data) return <>{head}<ErrorNote retry={() => q.refetch()}>{t("What is due did not load.", "বাকির তালিকা লোড হয়নি।")}</ErrorNote></>;
   const d = q.data;
   const all = GROUPS.flatMap((g) => d[g.key].invoices);
+  // the next 14 days per currency, summed in paisa so no floating point creeps into a figure
+  const strip: Record<string, { date: string; amount: number }[]> = {};
+  const start = new Date(d.today + "T00:00:00");
+  const day = (k: number) => { const x = new Date(start); x.setDate(x.getDate() + k); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
+  const window14 = Array.from({ length: 14 }, (_, k) => day(k));
+  for (const r of [...d.this_week.invoices, ...d.later.invoices]) {
+    if (r.duplicate_of || r.credit || !r.currency || !r.due_date || !window14.includes(r.due_date)) continue;
+    const cents = Math.round(Number(r.amount_due ?? r.total ?? 0) * 100);
+    strip[r.currency] ||= window14.map((date) => ({ date, amount: 0 }));
+    const cell = strip[r.currency].find((c) => c.date === r.due_date)!;
+    cell.amount = (Math.round(cell.amount * 100) + cents) / 100;
+  }
 
+  const bars = Object.entries(ageing.data?.currencies || {});
   return (
     <>
       {head}
+      {(bars.length > 0 || Object.keys(strip).length > 0) && (
+        <div className="mb-6 grid gap-x-10 gap-y-5 md:grid-cols-2">
+          {bars.map(([ccy, b]) => <AgeingBar key={ccy} ccy={ccy} totals={b.totals} />)}
+          {Object.entries(strip).map(([ccy, days]) => <DueStrip key={`s${ccy}`} ccy={ccy} days={days} />)}
+        </div>
+      )}
       {/* the money the team owes, one line per question, before the detail */}
       <Sheet className="mb-6">
         <table className="tbl text-sm">
@@ -121,7 +143,7 @@ export default function Due() {
               <tr key={g.key}>
                 <td><a href={`#${g.key}`} className={clsx("font-medium no-underline hover:underline", g.ink)}>{t(g.label[0], g.label[1])}</a></td>
                 <td className="r num">{bnNum(d[g.key].invoices.filter((r) => !r.duplicate_of).length, lang)}</td>
-                <td className="r">{Object.keys(d[g.key].totals).length ? Object.entries(d[g.key].totals).map(([c, v]) => <div key={c}><Money v={v} ccy={c} /></div>) : <span className="text-muted">-</span>}</td>
+                <td className="r">{Object.keys(d[g.key].totals).length ? <>{Object.entries(d[g.key].totals).map(([c, v]) => <div key={c}><Money v={v} ccy={c} /></div>)}<InTaka b={d.bdt?.[g.key]} /></> : <span className="text-muted">-</span>}</td>
               </tr>
             ))}
           </tbody>
@@ -129,7 +151,7 @@ export default function Due() {
             <tr className="border-t-2 border-double border-ink">
               <td className="font-semibold">{t("Owed after credit notes", "ক্রেডিট নোট বাদে পাওনা")}</td>
               <td />
-              <td className="r font-semibold">{Object.keys(d.net || {}).length ? Object.entries(d.net).map(([c, v]) => <div key={c}><Money v={v} ccy={c} /></div>) : <span className="text-muted">-</span>}</td>
+              <td className="r font-semibold">{Object.keys(d.net || {}).length ? <>{Object.entries(d.net).map(([c, v]) => <div key={c}><Money v={v} ccy={c} /></div>)}<InTaka b={d.bdt?.net} /></> : <span className="text-muted">-</span>}</td>
             </tr>
           </tfoot>
         </table>

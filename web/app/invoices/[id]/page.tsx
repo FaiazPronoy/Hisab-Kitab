@@ -8,6 +8,7 @@ import { api, imageUrl, type Field, type Finding } from "@/lib/api";
 import { Button, Confidence, Empty, ErrorNote, Loading, Money, Note, Sheet, Status, linkCls } from "@/components/ui";
 import { errorText, fieldLabel, ruleText, statusLabel, useLang } from "@/lib/i18n";
 import Notes from "@/components/Notes";
+import RunRecord from "@/components/RunRecord";
 import ThreeWay from "@/components/ThreeWay";
 import { moneyText } from "@/lib/money";
 
@@ -166,7 +167,7 @@ export default function Workstation({ params }: { params: Promise<{ id: string }
       </div>
 
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
-        <section aria-label={t("Page of the file", "ফাইলের পাতা")} className="lg:sticky lg:top-6">
+        <section aria-label={t("Page of the file", "ফাইলের পাতা")} className="rounded-[4px] border border-rule bg-manila p-3 lg:sticky lg:top-6">
           <div className="mb-2 flex flex-wrap items-center gap-1.5 text-sm">
             {pages.length > 0 ? pages.map((n) => (
               <button key={n} type="button" onClick={() => setPage(n)} aria-pressed={n === page}
@@ -313,6 +314,8 @@ export default function Workstation({ params }: { params: Promise<{ id: string }
           {inv.po_number && <ThreeWay invoiceId={id} currency={inv.currency} />}
 
           <Notes invoiceId={id} />
+
+          <RunRecord run={inv.run_record} />
 
           <details className="paper rounded-[4px]">
             <summary className="cursor-pointer px-4 py-3 text-sm font-semibold">{t("Change history", "পরিবর্তনের ইতিহাস")} <span className="num ml-1 font-normal text-muted">{inv.corrections.length}</span></summary>

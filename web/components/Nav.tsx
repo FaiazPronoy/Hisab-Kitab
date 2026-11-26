@@ -29,6 +29,7 @@ const GROUPS: { label: [string, string]; links: Item[] }[] = [
   ] },
   { label: ["Reports", "রিপোর্ট"], links: [
     { href: "/ageing", label: ["Ageing", "বকেয়ার বয়স"] },
+    { href: "/ask", label: ["Ask the ledger", "খাতাকে প্রশ্ন"] },
     { href: "/metrics", label: ["Numbers", "পরিসংখ্যান"] },
     { href: "/export", label: ["Export to accounts", "হিসাবে তুলুন"] },
   ] },

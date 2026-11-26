@@ -105,10 +105,13 @@ export function Confidence({ c, reason, source }: { c: number | null; reason?: s
   );
 }
 
-export function Empty({ children, action }: { children: ReactNode; action?: ReactNode }) {
+export function Empty({ children, action, art }: { children: ReactNode; action?: ReactNode; art?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-5 text-sm text-ink2">
-      <p className="max-w-prose">{children}</p>
+      <div className="flex items-center gap-4">
+        {art}
+        <p className="max-w-prose text-pretty">{children}</p>
+      </div>
       {action}
     </div>
   );

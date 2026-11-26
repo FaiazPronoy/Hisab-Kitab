@@ -1,5 +1,6 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
+import { SupplierTotals } from "@/components/Charts";
 import clsx from "clsx";
 import Link from "next/link";
 import { use } from "react";
@@ -65,6 +66,12 @@ export default function SupplierFile({ params }: { params: Promise<{ key: string
                 ))}</tbody>
               </table></div>
             )}
+            {s.usual_amounts.length > 0 && (() => {
+              const u = s.usual_amounts[0];
+              const pts = (s.invoices || []).filter((i: any) => i.currency === u.currency && i.total && !String(i.total).startsWith("-"))
+                .map((i: any) => ({ id: i.id, date: i.invoice_date, total: Number(i.total), number: i.invoice_number }));
+              return <SupplierTotals ccy={u.currency} points={pts} usual={u} />;
+            })()}
           </Sheet>
           <Sheet title={t("How its invoices are laid out", "এর ইনভয়েস কীভাবে সাজানো")}>
             {!s.labels.length && !s.aliases.length ? <Empty>{t("Nothing yet. When a reviewer fixes a value, the label printed before it is remembered here.", "এখনো কিছু নেই। কেউ মান ঠিক করলে তার আগের ছাপা লেবেল এখানে মনে রাখা হয়।")}</Empty> : (

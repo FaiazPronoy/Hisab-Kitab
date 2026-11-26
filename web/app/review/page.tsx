@@ -1,5 +1,6 @@
 "use client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { EmptyTray } from "@/components/Drawings";
 import clsx from "clsx";
 import Link from "next/link";
 import { api, type InvoiceSummary } from "@/lib/api";
@@ -54,7 +55,7 @@ export default function ReviewQueue() {
         </div>
       )}
       {q.isLoading ? <Loading rows={6} /> : q.isError ? <ErrorNote retry={() => q.refetch()}>{t("Could not load the list.", "তালিকা লোড হয়নি।")}</ErrorNote>
-        : !rows.length ? <Sheet><Empty>{t("Nothing waits for review. Every invoice passed its checks or was approved.", "রিভিউর অপেক্ষায় কিছু নেই। সব ইনভয়েস যাচাই পাস করেছে বা অনুমোদিত।")}</Empty></Sheet> : (
+        : !rows.length ? <Sheet><Empty art={<EmptyTray />}>{t("Nothing waits for review. Every invoice passed its checks or was approved.", "রিভিউর অপেক্ষায় কিছু নেই। সব ইনভয়েস যাচাই পাস করেছে বা অনুমোদিত।")}</Empty></Sheet> : (
         <Sheet tab={t(`${rows.length} ${rows.length === 1 ? "invoice" : "invoices"} waiting`, `${bnNum(rows.length, lang)}টি ইনভয়েস অপেক্ষায়`)}>
           <table className="tbl mid hidden text-sm md:table">
             <thead><tr><th className="w-10"><span className="sr-only">{t("Choose", "বাছুন")}</span></th><th className="w-[84px]"><span className="sr-only">{t("Page", "পাতা")}</span></th><th>{t("Supplier", "সরবরাহকারী")}</th><th>{t("Invoice", "ইনভয়েস")}</th><th className="r">{t("Total", "মোট")}</th><th>{t("Problems", "সমস্যা")}</th><th>{t("File", "ফাইল")}</th></tr></thead>
