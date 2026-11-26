@@ -1,0 +1,42 @@
+groups:
+  - name: hisab-kitab
+    rules:
+      - alert: ApiErrorsHigh
+        expr: sum(rate(hk_http_requests_total{status="5xx"}[5m])) / clamp_min(sum(rate(hk_http_requests_total[5m])), 1e-9) > 0.02
+        for: 10m
+        labels: {severity: page}
+        annotations:
+          summary: More than 2% of API requests fail (SLO in docs/slo.md)
+      - alert: ApiSlow
+        expr: histogram_quantile(0.95, sum by (le) (rate(hk_http_request_duration_seconds_bucket{route!~".*/documents$"}[5m]))) > 0.5
+        for: 15m
+        labels: {severity: ticket}
+        annotations:
+          summary: p95 API latency above 500 ms outside uploads
+      - alert: QueueBacklog
+        expr: max(hk_queue_depth) > 200
+        for: 15m
+        labels: {severity: ticket}
+        annotations:
+          summary: Over 200 tasks waiting; add a worker or check for a stuck one
+      - alert: DeadJobs
+        expr: increase(hk_dead_jobs[1h]) > 0
+        labels: {severity: ticket}
+        annotations:
+          summary: A background task failed for good; see failed_tasks
+      - alert: PaymentExceptions
+        expr: hk_reconciliation_exceptions > 0
+        for: 1h
+        labels: {severity: ticket}
+        annotations:
+          summary: A payment waits on a person after the bank statement
+      - alert: LlmBudgetNear
+        expr: hk_llm_cost_usd > 8
+        labels: {severity: ticket}
+        annotations:
+          summary: Model spend is over 80% of the default 10 USD budget
+      - alert: GroundingFailuresRising
+        expr: increase(hk_grounding_failures[1h]) > 20
+        labels: {severity: ticket}
+        annotations:
+          summary: The model is giving values that are not on the page

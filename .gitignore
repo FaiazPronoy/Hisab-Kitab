@@ -1,6 +1,8 @@
 # secrets and local config
 .env
+.env.production
 *.env.local
+backups/
 
 # python
 __pycache__/

@@ -1,0 +1,14 @@
+{$DOMAIN} {
+	encode zstd gzip
+	# the web app proxies /api/v1 to the API itself; nothing else is exposed
+	reverse_proxy web:3000 {
+		header_up X-Forwarded-For {remote_host}
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		defer
+	}
+	request_body {
+		max_size 64MB
+	}
+}

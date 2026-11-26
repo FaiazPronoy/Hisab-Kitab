@@ -87,13 +87,43 @@ services:
     image: ghcr.io/faiazpronoy/hisab-kitab-web:${HK_TAG:-latest}
     build:
       context: ./web
-      args:
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000/api/v1}
-        NEXT_PUBLIC_API_KEY: ${NEXT_PUBLIC_API_KEY:-local-dev-key}
+    # the API key stays on the server: the browser calls this app, whose proxy adds it
+    environment:
+      API_INTERNAL_URL: http://api:8000/api/v1
+      API_KEY: ${API_KEY:-local-dev-key}
     ports:
       - "3000:3000"
     depends_on:
       - api
+
+  # optional: docker compose --profile observability up -d (pulls the Prometheus and Grafana images)
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    profiles: ["observability"]
+    volumes:
+      - ./ops/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./ops/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - ./ops/prometheus/metrics_token:/etc/prometheus/metrics_token:ro
+    ports:
+      - "127.0.0.1:9090:9090"
+    mem_limit: 256m
+    depends_on:
+      - api
+
+  grafana:
+    image: grafana/grafana-oss:11.3.0
+    profiles: ["observability"]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-change-me}
+    volumes:
+      - ./ops/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./ops/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "127.0.0.1:3001:3000"
+    mem_limit: 256m
+    depends_on:
+      - prometheus
 
 volumes:
   pgdata:
