@@ -120,8 +120,9 @@ class Invoice(Base):
     payment_run_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), index=True)
     paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     version: Mapped[int] = mapped_column(Integer, default=1)
-    search_tsv: Mapped[str | None] = mapped_column(TSVECTOR)
-    embedding = mapped_column(Vector(EMBED_DIM), nullable=True)
+    # only search reads these two, in SQL; a list of invoices does not carry them along
+    search_tsv: Mapped[str | None] = mapped_column(TSVECTOR, deferred=True)
+    embedding = mapped_column(Vector(EMBED_DIM), nullable=True, deferred=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
@@ -190,6 +191,8 @@ class ValidationResult(Base):
     actual: Mapped[str | None] = mapped_column(Text)
     related_invoice_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (Index("ix_validation_results_related", "related_invoice_id", postgresql_where=text("related_invoice_id IS NOT NULL")),)
 
 
 class Correction(Base):

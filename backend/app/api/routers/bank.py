@@ -138,13 +138,14 @@ def run(db: Session = Depends(get_db)):
     return result
 
 
-def _payment_view(db, item_id) -> dict | None:
-    p = db.get(PaymentItem, uuid.UUID(str(item_id)))
-    if p is None:
-        return None
-    inv = db.get(Invoice, p.invoice_id)
-    return {**item_out(p), "invoice_number": inv.invoice_number if inv else None, "creditor_account": p.creditor_account,
-            "supplier_name": inv.supplier_name if inv else None}
+def _payment_views(db, item_ids: set[str]) -> dict[str, dict]:
+    """Payment id -> the payment with its invoice's number and supplier, read in one query."""
+    if not item_ids:
+        return {}
+    rows = db.execute(select(PaymentItem, Invoice.invoice_number, Invoice.supplier_name).join(Invoice, Invoice.id == PaymentItem.invoice_id)
+                      .where(PaymentItem.id.in_([uuid.UUID(i) for i in item_ids])))
+    return {str(p.id): {**item_out(p), "invoice_number": number, "creditor_account": p.creditor_account, "supplier_name": supplier}
+            for p, number, supplier in rows}
 
 
 @router.get("/reconciliation")
@@ -154,11 +155,13 @@ def overview(today: date | None = None, db: Session = Depends(get_db)):
     def lines(*states, limit=200):
         q = select(BankStatementLine).where(BankStatementLine.status.in_(states)).order_by(BankStatementLine.booking_date.desc(),
                                                                                          BankStatementLine.id.desc()).limit(limit)
-        return [{**line_out(ln), "payments": [v for v in (_payment_view(db, i) for i in (ln.payment_item_ids or [])) if v]}
-                for ln in db.scalars(q)]
+        rows = list(db.scalars(q))
+        views = _payment_views(db, {i for ln in rows for i in (ln.payment_item_ids or [])})
+        return [{**line_out(ln), "payments": [views[i] for i in (ln.payment_item_ids or []) if i in views]} for ln in rows]
     counts = dict(db.execute(select(BankStatementLine.status, func.count()).group_by(BankStatementLine.status)).all())
-    stale = [{**_payment_view(db, p.id), "sent_at": p.sent_at.isoformat() if p.sent_at else None}
-             for p in apply.stale_payments(db, today)]
+    late = apply.stale_payments(db, today)
+    views = _payment_views(db, {str(p.id) for p in late})
+    stale = [{**views[str(p.id)], "sent_at": p.sent_at.isoformat() if p.sent_at else None} for p in late]
     return {"counts": counts, "confirmed": lines("confirmed", "returned", "failed", "resolved"),
             "needs_attention": lines("exception", "suggested"), "unmatched": lines("unmatched"), "stale_payments": stale}
 

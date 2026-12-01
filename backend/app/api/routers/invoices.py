@@ -9,12 +9,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy import case, func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm.exc import StaleDataError
 
 from app.api.deps import Actor, get_actor
-from app.api.serialize import inv_detail, inv_summary
+from app.api.serialize import SUMMARY, inv_detail, inv_summary
 from app.core.config import get_settings
 from app.db.models import Correction, ExtractedField, Invoice, User, ValidationResult
 from app.db.session import get_db
@@ -43,7 +43,7 @@ def list_invoices(status: str | None = None, supplier: str | None = None, curren
                   date_from: date | None = None, date_to: date | None = None, min_total: Decimal | None = None,
                   max_total: Decimal | None = None, document_id: uuid.UUID | None = None, limit: int = Query(100, ge=1, le=500), offset: int = Query(0, ge=0),
                   db: Session = Depends(get_db)):
-    q = select(Invoice).order_by(Invoice.created_at.desc())
+    q = select(Invoice).options(*SUMMARY).order_by(Invoice.created_at.desc())
     if status:
         q = q.where(Invoice.status == status)
     if supplier:
@@ -376,6 +376,6 @@ def _next_review(db, exclude=None):
 
 @router.get("/review-queue")
 def review_queue(limit: int = Query(100, ge=1, le=500), db: Session = Depends(get_db)):
-    rows = db.execute(_review_query().limit(limit)).all()
+    rows = db.execute(_review_query().options(*SUMMARY, joinedload(Invoice.document)).limit(limit)).all()
     return [{**inv_summary(i), "rank": r, "filename": i.document.filename} for i, r in rows]
 

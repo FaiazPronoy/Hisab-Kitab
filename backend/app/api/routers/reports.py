@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.routers.payruns import UNPAID, _invoice_rows, duplicate_of, is_credit
+from app.api.routers.payruns import duplicate_of, is_credit, open_rows
 from app.api.deps import Actor, get_actor, not_in_demo
 from app.db.models import FxRate, Invoice
 from app.db.session import get_db
@@ -25,7 +25,7 @@ HEADINGS = {"current": "Current", "1_30": "1 to 30", "31_60": "31 to 60", "61_90
 def _open_items(db) -> list[Open]:
     """The same unpaid invoices What is due lists, each counted once: a likely
     copy is left out, a credit note counts negative."""
-    invs = db.scalars(_invoice_rows(db).where(Invoice.status.in_(UNPAID))).all()
+    invs = open_rows(db)
     dups = duplicate_of(db, invs)
     targets = {i.applied_to_invoice_id for i in invs if i.applied_to_invoice_id}
     paid_targets = set(db.scalars(select(Invoice.id).where(Invoice.id.in_(targets), Invoice.paid_at.is_not(None)))) if targets else set()

@@ -10,13 +10,14 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session
 
 from app.api.deps import Actor, get_actor
 from app.api.routers.payments import build_batch
-from app.api.serialize import inv_summary
+from app.api.serialize import SUMMARY, inv_summary
 from app.db.models import Correction, Document, Invoice, PaymentItem, PaymentRun, ValidationResult
 from app.pipeline import credit, fx, payment_state
 from app.pipeline.extract import terms
@@ -24,12 +25,35 @@ from app.db.session import get_db
 
 router = APIRouter(tags=["payment runs"])
 UNPAID = ("approved", "auto_validated", "needs_review")
+ROWS_SHOWN = 500
 GROUPS = ("overdue", "this_week", "later", "no_due_date")
 DUPLICATE_RULES = ("DUP_INVOICE", "DUP_CONFLICT", "DUP_SUSPECTED")
 
 
+# what a count or a sum needs, read as plain rows
+OPEN = (Invoice.id, Invoice.status, Invoice.doc_type, Invoice.invoice_number, Invoice.invoice_number_norm, Invoice.supplier_name,
+        Invoice.supplier_norm, Invoice.currency, Invoice.total, Invoice.invoice_date, Invoice.due_date, Invoice.terms_due_date,
+        Invoice.applied_to_invoice_id, Invoice.created_at)
+
+
+def open_rows(db):
+    """The unpaid invoices What is due lists, without loading whole invoices."""
+    return db.execute(select(*OPEN).join(Document, Document.id == Invoice.document_id).where(
+        Document.role.is_(None) | (Document.role == "invoices"), Invoice.paid_at.is_(None), Invoice.status.in_(UNPAID))).all()
+
+
+def overdue_count(db, today: date) -> int:
+    """The same number the Overdue group of What is due shows: no copies, no credit notes, nothing already at the bank."""
+    rows = open_rows(db)
+    late = [i for i in rows if not is_credit(i) and group_for(i.due_date or i.terms_due_date, today) == "overdue"]
+    if not late:
+        return 0
+    skip = set(duplicate_of(db, rows)) | set(awaiting_bank(db, late))
+    return sum(i.id not in skip for i in late)
+
+
 def _invoice_rows(db):
-    return (select(Invoice).join(Document).options(selectinload(Invoice.findings))
+    return (select(Invoice).join(Document).options(*SUMMARY)
             .where((Document.role.is_(None) | (Document.role == "invoices")), Invoice.paid_at.is_(None)))
 
 
@@ -53,13 +77,13 @@ def duplicate_of(db, invs) -> dict:
 
     Both invoices of a pair can carry the finding, so only the one that arrived
     later is the copy; the first one stays counted."""
-    ids = [i.id for i in invs]
+    ids = {i.id for i in invs}
     if not ids:
         return {}
     rows = db.execute(select(ValidationResult.invoice_id, ValidationResult.related_invoice_id, ValidationResult.rule_code,
                              ValidationResult.expected)
-                      .where(ValidationResult.invoice_id.in_(ids), ValidationResult.rule_code.in_(DUPLICATE_RULES),
-                             ValidationResult.related_invoice_id.is_not(None))).all()
+                      .where(ValidationResult.rule_code.in_(DUPLICATE_RULES), ValidationResult.related_invoice_id.is_not(None))).all()
+    rows = [r for r in rows if r[0] in ids]
     pair_ids = {r[0] for r in rows} | {r[1] for r in rows}
     arrived = dict(db.execute(select(Invoice.id, Invoice.created_at).where(Invoice.id.in_(pair_ids))).all())
     out = {}
@@ -110,24 +134,33 @@ def payables(today: date | None = None, db: Session = Depends(get_db)):
     is listed with the invoice it resembles and left out of every total, so
     the same money is never counted twice."""
     today = today or date.today()
-    invs = db.scalars(_invoice_rows(db).where(Invoice.status.in_(UNPAID))
-                      .order_by(Invoice.due_date.asc().nullslast(), Invoice.created_at)).all()
+    invs = sorted(open_rows(db), key=lambda i: (i.due_date is None, i.due_date or today, i.created_at))
     runs = {r.id: r for r in db.scalars(select(PaymentRun).where(PaymentRun.status.not_in(("confirmed", "cancelled"))))}
     dups = duplicate_of(db, invs)
     at_bank = awaiting_bank(db, invs)
     credits_on = credit.applied(db, [i.id for i in invs])
     due = {i.id: credit.amount_due(i, credits_on[i.id]) for i in invs if credits_on.get(i.id)}
     taken_off = {c.id for notes in credits_on.values() for c in notes}
-    out = {g: {"invoices": [], "totals": {}} for g in (*GROUPS, "credits", "awaiting_bank")}
+    out = {g: {"invoices": [], "totals": {}, "count": 0} for g in (*GROUPS, "credits", "awaiting_bank")}
     counted = defaultdict(list)
+    groups = defaultdict(list)
     for i in invs:
+        due_on = i.due_date or i.terms_due_date
+        groups["credits" if is_credit(i) else "awaiting_bank" if i.id in at_bank else group_for(due_on, today)].append(i)
+    # totals and counts cover everything; only the first rows of a very long group are loaded whole and listed
+    wanted = [i.id for g in groups.values() for i in g[:ROWS_SHOWN]]
+    full = {i.id: i for i in db.scalars(select(Invoice).options(*SUMMARY).where(Invoice.id.in_(wanted)))}
+    for g, i in ((g, i) for g, rows in groups.items() for i in rows):
         due_on = i.due_date or i.terms_due_date  # printed, or worked out from the printed terms
-        g = "credits" if is_credit(i) else "awaiting_bank" if i.id in at_bank else group_for(due_on, today)
-        run = runs.get(i.payment_run_id)
         dup = dups.get(i.id)
         # a credit note set against an open invoice is counted through that invoice's amount due
         if not dup and i.id not in taken_off:
             counted[g].append(i)
+        out[g]["count"] += not dup
+        i = full.get(i.id)
+        if i is None:
+            continue
+        run = runs.get(i.payment_run_id)
         out[g]["invoices"].append({**inv_summary(i), "due_date": str(due_on) if due_on else None,
                                    "days": (due_on - today).days if due_on else None,
                                    "due_from_terms": i.due_date is None and i.terms_due_date is not None,
@@ -147,7 +180,8 @@ def payables(today: date | None = None, db: Session = Depends(get_db)):
     known = fx.load(db)
     out["bdt"] = {g: fx.convert_totals(out[g]["totals"], known, today) for g in (*GROUPS, "credits", "awaiting_bank")}
     out["bdt"]["net"] = fx.convert_totals(out["net"], known, today)
-    return {"today": str(today), **out}
+    # everything here is already text and plain numbers: skip the generic encoder, which is most of the time on a long list
+    return JSONResponse({"today": str(today), **out})
 
 
 class CreditIn(BaseModel):
@@ -213,16 +247,20 @@ def _run_totals(db, r: PaymentRun, invs) -> dict[str, str]:
     return _totals(invs, {i.id: credit.amount_due(i, on[i.id]) for i in invs if on.get(i.id)})
 
 
+def _run_head(r: PaymentRun, count: int, totals: dict) -> dict:
+    return {"id": str(r.id), "name": r.name, "planned_date": str(r.planned_date), "status": r.status,
+            "created_by": r.created_by, "created_at": r.created_at.isoformat() if r.created_at else None,
+            "batch_id": str(r.batch_id) if r.batch_id else None, "paid_by": r.paid_by,
+            "paid_at": r.paid_at.isoformat() if r.paid_at else None, "invoice_count": count, "totals": totals}
+
+
 def _run_out(db, r: PaymentRun, detail: bool = False) -> dict:
     if r.batch_id:
         invs = db.scalars(select(Invoice).join(PaymentItem, PaymentItem.invoice_id == Invoice.id)
                           .where(PaymentItem.run_id == r.id).order_by(Invoice.due_date.asc().nullslast())).all()
     else:
         invs = db.scalars(select(Invoice).where(Invoice.payment_run_id == r.id).order_by(Invoice.due_date.asc().nullslast())).all()
-    out = {"id": str(r.id), "name": r.name, "planned_date": str(r.planned_date), "status": r.status,
-           "created_by": r.created_by, "created_at": r.created_at.isoformat() if r.created_at else None,
-           "batch_id": str(r.batch_id) if r.batch_id else None, "paid_by": r.paid_by,
-           "paid_at": r.paid_at.isoformat() if r.paid_at else None, "invoice_count": len(invs), "totals": _run_totals(db, r, invs)}
+    out = _run_head(r, len(invs), _run_totals(db, r, invs))
     if detail:
         out["invoices"] = [{**inv_summary(i), "due_date": str(i.due_date) if i.due_date else None,
                             "bank_account": i.bank_account} for i in invs]
@@ -271,8 +309,24 @@ def _attach(db, r: PaymentRun, ids: list[uuid.UUID], actor: Actor):
 
 @router.get("/payment-runs")
 def list_runs(db: Session = Depends(get_db)):
+    """The newest hundred, with their invoices and payments read together."""
     rows = db.scalars(select(PaymentRun).order_by(PaymentRun.planned_date.desc(), PaymentRun.created_at.desc()).limit(100)).all()
-    return [_run_out(db, r) for r in rows]
+    made, drafts = [r.id for r in rows if r.batch_id], [r.id for r in rows if not r.batch_id]
+    paid, planned = defaultdict(list), defaultdict(list)
+    for rid, amount, ccy in db.execute(select(PaymentItem.run_id, PaymentItem.amount, PaymentItem.currency).where(PaymentItem.run_id.in_(made))):
+        paid[rid].append((amount, ccy))
+    for i in db.scalars(select(Invoice).options(*SUMMARY).where(Invoice.payment_run_id.in_(drafts))):
+        planned[i.payment_run_id].append(i)
+    out = []
+    for r in rows:
+        if r.batch_id:
+            sums: dict[str, Decimal] = defaultdict(Decimal)
+            for amount, ccy in paid[r.id]:
+                sums[ccy] += amount
+            out.append(_run_head(r, len(paid[r.id]), {c: f"{v:.2f}" for c, v in sorted(sums.items())}))
+        else:
+            out.append(_run_head(r, len(planned[r.id]), _run_totals(db, r, planned[r.id])))
+    return out
 
 
 @router.post("/payment-runs", status_code=201)

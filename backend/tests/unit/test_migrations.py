@@ -15,7 +15,7 @@ def test_migrations_chain_and_models_agreement():
     heads = script.get_heads()
     assert len(heads) == 1, f"Expected single head, got {heads}"
     head_rev = heads[0]
-    assert head_rev == "0016"
+    assert head_rev == "0017"
 
     # Check that base rev 0001 leads to 0002
     rev_0001 = script.get_revision("0001")

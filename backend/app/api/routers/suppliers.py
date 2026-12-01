@@ -45,8 +45,12 @@ def _name(invs) -> str:
 
 @router.get("/suppliers")
 def list_suppliers(q: str | None = None, db: Session = Depends(get_db)):
-    groups: dict[str, list[Invoice]] = defaultdict(list)
-    for inv in _invoices(db):
+    groups: dict[str, list] = defaultdict(list)
+    rows = db.execute(select(Invoice.supplier_norm, Invoice.supplier_name, Invoice.status, Invoice.paid_at, Invoice.total, Invoice.currency,
+                             Invoice.invoice_date, Invoice.bank_account).join(Document, Document.id == Invoice.document_id)
+                      .where(Invoice.supplier_norm.is_not(None), Document.role.is_(None) | (Document.role == "invoices"))
+                      .order_by(Invoice.invoice_date.desc().nullslast(), Invoice.created_at.desc()))
+    for inv in rows:
         groups[inv.supplier_norm].append(inv)
     changed = {r for r in db.scalars(select(Invoice.supplier_norm).join(ValidationResult).where(
         ValidationResult.rule_code == "BANK_CHANGED", Invoice.status != "approved"))}

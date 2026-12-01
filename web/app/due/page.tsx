@@ -15,7 +15,7 @@ type Row = { id: string; supplier_name: string | null; invoice_number: string | 
   duplicate_of?: { id: string; invoice_number: string | null } | null; credit?: boolean; amount_due?: string | null;
   credits_applied?: { id: string; invoice_number: string | null; total: string }[]; applied_to_invoice_id?: string | null;
   due_from_terms?: boolean; discount?: { pct: string; deadline: string; saves: string; days_left: number } | null };
-type Group = { invoices: Row[]; totals: Record<string, string> };
+type Group = { invoices: Row[]; count: number; totals: Record<string, string> };
 type Payables = { today: string; overdue: Group; this_week: Group; later: Group; no_due_date: Group; credits: Group; awaiting_bank: Group;
   net: Record<string, string>; duplicates_left_out: number; bdt?: Record<string, BdtTotals> };
 
@@ -136,7 +136,7 @@ export default function Due() {
             {GROUPS.map((g) => (
               <tr key={g.key}>
                 <td><a href={`#${g.key}`} className={clsx("font-medium no-underline hover:underline", g.ink)}>{t(g.label[0], g.label[1])}</a></td>
-                <td className="r num">{bnNum(d[g.key].invoices.filter((r) => !r.duplicate_of).length, lang)}</td>
+                <td className="r num">{bnNum(d[g.key].count, lang)}</td>
                 <td className="r">{Object.keys(d[g.key].totals).length ? <>{Object.entries(d[g.key].totals).map(([c, v]) => <div key={c}><Money v={v} ccy={c} /></div>)}<InTaka b={d.bdt?.[g.key]} /></> : <span className="text-muted">-</span>}</td>
               </tr>
             ))}
@@ -181,7 +181,7 @@ export default function Due() {
         </div>
       )}
       {all.length === 0 ? <p className="text-sm text-ink2">{t("Nothing is unpaid.", "কিছুই অপরিশোধিত নেই।")}</p> : GROUPS.map((g) => d[g.key].invoices.length > 0 && (
-        <Sheet key={g.key} id={g.key} className="mb-8" tab={<span className={g.ink}>{t(g.label[0], g.label[1])}</span>} meta={bnNum(d[g.key].invoices.filter((r) => !r.duplicate_of).length, lang)}>
+        <Sheet key={g.key} id={g.key} className="mb-8" tab={<span className={g.ink}>{t(g.label[0], g.label[1])}</span>} meta={bnNum(d[g.key].count, lang)}>
           <div className="overflow-x-auto">
             <table className="tbl min-w-[40rem] text-sm">
               <thead><tr><th className="w-10"><span className="sr-only">{t("Choose", "বাছুন")}</span></th><th>{t("Supplier", "সরবরাহকারী")}</th><th>{t("Due", "শেষ তারিখ")}</th><th className="r">{t("Total", "মোট")}</th><th>{t("Status", "অবস্থা")}</th></tr></thead>
@@ -216,6 +216,10 @@ export default function Due() {
               </tbody>
             </table>
           </div>
+          {d[g.key].count > d[g.key].invoices.length && (
+            <p className="border-t border-rule px-4 py-2 text-[13px] text-ink2">{t(`The first ${d[g.key].invoices.length} of ${d[g.key].count}; the totals cover them all. Use Search for the rest.`,
+              `${bnNum(d[g.key].count, lang)}টির মধ্যে প্রথম ${bnNum(d[g.key].invoices.length, lang)}টি; মোটে সব ধরা আছে। বাকিগুলো খুঁজুন পাতায়।`)}</p>
+          )}
         </Sheet>
       ))}
 

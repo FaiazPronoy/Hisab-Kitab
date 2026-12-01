@@ -3,11 +3,11 @@ the payments. Every payment change goes through payment_state.move, so it is
 locked, allowed by the state machine and written to the hash-chained log."""
 import hashlib
 import tempfile
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.core.config import get_settings, validation_config
 from app.db.models import (
@@ -155,8 +155,9 @@ def reconcile(db) -> dict:
 def stale_payments(db, today: date | None = None) -> list[PaymentItem]:
     days = validation_config()["bank_reconcile"]["stale_after_days"]
     today = today or date.today()
-    ids = {p.id for p in bank.stale(_pays(db), today, days)}
-    return [db.get(PaymentItem, i) for i in ids]
+    cutoff = today - timedelta(days=days)
+    return list(db.scalars(select(PaymentItem).where(PaymentItem.status == "sent", func.date(PaymentItem.sent_at) < cutoff)
+                           .order_by(PaymentItem.sent_at, PaymentItem.id)))
 
 
 def made_the_file(item: PaymentItem, actor_name: str, actor_id) -> bool:

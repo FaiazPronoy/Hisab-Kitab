@@ -1,0 +1,173 @@
+{
+ "label": "after",
+ "when": "2026-12-01T07:54:26+00:00",
+ "invoices": 5000,
+ "calls": 20,
+ "callers": 4,
+ "machine": "x86_64, 8 CPUs in the container",
+ "python": "3.12.16",
+ "routes": {
+  "/review-queue?limit=200": {
+   "queries": 2,
+   "p50_ms": 587.9,
+   "p95_ms": 830.3,
+   "max_ms": 848.7,
+   "errors": 0
+  },
+  "/payables": {
+   "queries": 11,
+   "p50_ms": 3345.9,
+   "p95_ms": 4106.9,
+   "max_ms": 4128.2,
+   "errors": 0
+  },
+  "/metrics/summary": {
+   "queries": 12,
+   "p50_ms": 1607.1,
+   "p95_ms": 2257.8,
+   "max_ms": 2316.0,
+   "errors": 0
+  },
+  "/reports/ageing": {
+   "queries": 4,
+   "p50_ms": 2219.0,
+   "p95_ms": 2979.0,
+   "max_ms": 3810.2,
+   "errors": 0
+  },
+  "/suppliers": {
+   "queries": 2,
+   "p50_ms": 811.0,
+   "p95_ms": 1547.5,
+   "max_ms": 1570.2,
+   "errors": 0
+  },
+  "/reconciliation": {
+   "queries": 7,
+   "p50_ms": 1057.1,
+   "p95_ms": 1893.4,
+   "max_ms": 1913.1,
+   "errors": 0
+  },
+  "/payment-runs": {
+   "queries": 3,
+   "p50_ms": 181.4,
+   "p95_ms": 262.3,
+   "max_ms": 269.3,
+   "errors": 0
+  },
+  "/search?q=widget": {
+   "queries": 2,
+   "p50_ms": 209.1,
+   "p95_ms": 365.5,
+   "max_ms": 406.2,
+   "errors": 0
+  },
+  "/invoices?limit=100": {
+   "queries": 2,
+   "p50_ms": 427.9,
+   "p95_ms": 777.9,
+   "max_ms": 811.2,
+   "errors": 0
+  },
+  "/documents": {
+   "queries": 1,
+   "p50_ms": 167.5,
+   "p95_ms": 224.9,
+   "max_ms": 245.0,
+   "errors": 0
+  }
+ },
+ "plans": {
+  "review queue": [
+   "Limit  (cost=499.03..499.53 rows=200 width=28) (actual time=4.402..4.435 rows=200 loops=1)",
+   "  Buffers: shared hit=233",
+   "  ->  Sort  (cost=499.03..500.89 rows=742 width=28) (actual time=4.400..4.415 rows=200 loops=1)",
+   "        Sort Key: (max(CASE v.severity WHEN 'critical'::text THEN 4 WHEN 'error'::text THEN 3 WHEN 'warning'::text THEN 2 ELSE 1 END)) DESC NULLS LAST, i.created_at",
+   "        Sort Method: top-N heapsort  Memory: 48kB",
+   "        Buffers: shared hit=233",
+   "        ->  HashAggregate  (cost=459.54..466.96 rows=742 width=28) (actual time=3.979..4.113 rows=742 loops=1)",
+   "              Group Key: i.id",
+   "              Batches: 1  Memory Usage: 169kB",
+   "              Buffers: shared hit=233",
+   "              ->  Hash Right Join  (cost=200.72..440.99 rows=1484 width=30) (actual time=0.664..3.346 rows=1484 loops=1)",
+   "                    Hash Cond: (v.invoice_id = i.id)",
+   "                    Buffers: shared hit=233",
+   "                    ->  Seq Scan on validation_results v  (cost=0.00..214.00 rows=10000 width=22) (actual time=0.007..0.979 rows=10000 loops=1)",
+   "                          Buffers: shared hit=114",
+   "                    ->  Hash  (cost=191.45..191.45 rows=742 width=24) (actual time=0.647..0.649 rows=742 loops=1)",
+   "                          Buckets: 1024  Batches: 1  Memory Usage: 49kB",
+   "                          Buffers: shared hit=119",
+   "                          ->  Bitmap Heap Scan on invoices i  (cost=24.17..191.45 rows=742 width=24) (actual time=0.079..0.508 rows=742 loops=1)",
+   "                                Recheck Cond: ((status)::text = 'needs_review'::text)",
+   "                                Heap Blocks: exact=115",
+   "                                Buffers: shared hit=119",
+   "                                ->  Bitmap Index Scan on ix_invoices_review  (cost=0.00..23.98 rows=742 width=0) (actual time=0.053..0.053 rows=742 loops=1)",
+   "                                      Buffers: shared hit=4",
+   "Planning:",
+   "  Buffers: shared hit=13",
+   "Planning Time: 0.323 ms",
+   "Execution Time: 4.596 ms"
+  ],
+  "unpaid invoices": [
+   "Hash Join  (cost=257.00..491.66 rows=3011 width=16) (actual time=1.957..5.033 rows=4072 loops=1)",
+   "  Hash Cond: (i.document_id = d.id)",
+   "  Buffers: shared hit=290",
+   "  ->  Seq Scan on invoices i  (cost=0.00..226.75 rows=3011 width=32) (actual time=0.015..2.031 rows=4072 loops=1)",
+   "        Filter: ((paid_at IS NULL) AND ((status)::text = ANY ('{approved,auto_validated,needs_review}'::text[])))",
+   "        Rows Removed by Filter: 928",
+   "        Buffers: shared hit=158",
+   "  ->  Hash  (cost=194.50..194.50 rows=5000 width=16) (actual time=1.929..1.932 rows=5000 loops=1)",
+   "        Buckets: 8192  Batches: 1  Memory Usage: 299kB",
+   "        Buffers: shared hit=132",
+   "        ->  Seq Scan on documents d  (cost=0.00..194.50 rows=5000 width=16) (actual time=0.005..1.041 rows=5000 loops=1)",
+   "              Filter: ((role IS NULL) OR ((role)::text = 'invoices'::text))",
+   "              Buffers: shared hit=132",
+   "Planning:",
+   "  Buffers: shared hit=12",
+   "Planning Time: 0.492 ms",
+   "Execution Time: 5.310 ms"
+  ],
+  "duplicate findings": [
+   "Index Scan using ix_validation_results_related on validation_results  (cost=0.12..8.14 rows=1 width=16) (actual time=0.007..0.007 rows=0 loops=1)",
+   "  Filter: ((rule_code)::text = ANY ('{DUP_INVOICE,DUP_CONFLICT,DUP_SUSPECTED}'::text[]))",
+   "  Buffers: shared hit=1",
+   "Planning:",
+   "  Buffers: shared hit=1",
+   "Planning Time: 0.138 ms",
+   "Execution Time: 0.025 ms"
+  ],
+  "findings pointing at an invoice": [
+   "Index Scan using ix_validation_results_related on validation_results  (cost=0.17..8.18 rows=1 width=4) (actual time=0.017..0.017 rows=0 loops=1)",
+   "  Index Cond: (related_invoice_id = $0)",
+   "  Buffers: shared hit=3",
+   "  InitPlan 1 (returns $0)",
+   "    ->  Limit  (cost=0.00..0.04 rows=1 width=16) (actual time=0.008..0.008 rows=1 loops=1)",
+   "          Buffers: shared hit=1",
+   "          ->  Seq Scan on invoices  (cost=0.00..208.00 rows=5000 width=16) (actual time=0.006..0.007 rows=1 loops=1)",
+   "                Buffers: shared hit=1",
+   "Planning:",
+   "  Buffers: shared hit=1",
+   "Planning Time: 0.187 ms",
+   "Execution Time: 0.057 ms"
+  ],
+  "audit of one invoice": [
+   "Sort  (cost=8.35..8.36 rows=1 width=4) (actual time=0.075..0.077 rows=1 loops=1)",
+   "  Sort Key: corrections.id",
+   "  Sort Method: quicksort  Memory: 25kB",
+   "  Buffers: shared hit=4",
+   "  InitPlan 1 (returns $0)",
+   "    ->  Limit  (cost=0.00..0.04 rows=1 width=16) (actual time=0.017..0.018 rows=1 loops=1)",
+   "          Buffers: shared hit=1",
+   "          ->  Seq Scan on invoices  (cost=0.00..208.00 rows=5000 width=16) (actual time=0.015..0.015 rows=1 loops=1)",
+   "                Buffers: shared hit=1",
+   "  ->  Index Scan using ix_corrections_invoice_id on corrections  (cost=0.28..8.30 rows=1 width=4) (actual time=0.063..0.065 rows=1 loops=1)",
+   "        Index Cond: (invoice_id = $0)",
+   "        Buffers: shared hit=4",
+   "Planning:",
+   "  Buffers: shared hit=34",
+   "Planning Time: 0.511 ms",
+   "Execution Time: 0.119 ms"
+  ]
+ }
+}

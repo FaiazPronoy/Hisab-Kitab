@@ -1,6 +1,12 @@
 from decimal import Decimal
 
-from app.db.models import Document, Invoice
+from sqlalchemy.orm import defer, selectinload
+
+from app.db.models import Document, Invoice, ValidationResult
+
+# what a list of invoices needs: the severities of the findings, and none of the evidence kept for the reading screen
+SUMMARY = (selectinload(Invoice.findings).load_only(ValidationResult.severity), defer(Invoice.run_record), defer(Invoice.tax_lines),
+           defer(Invoice.flags), defer(Invoice.bank_evidence), defer(Invoice.bin_evidence), defer(Invoice.related_evidence))
 
 
 def doc_out(d: Document, detail: bool = False) -> dict:
