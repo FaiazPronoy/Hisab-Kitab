@@ -5,8 +5,11 @@ invoices. Then it signs in as the demo approver,
 approves two clean invoices, sends one more invoice from a known supplier with
 new bank details, and takes the approved ones through a payment run and a bank
 statement with one confirmed payment, one exception and one unknown debit."""
+import csv
+import io
 import os
 import random
+import secrets
 import time
 from datetime import date
 from decimal import Decimal
@@ -18,12 +21,13 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from app.api.routers import system
-from app.core.auth import make_token
+from app.core.auth import hash_password, make_token
 from app.core.config import get_settings
 from app.db.models import User
 from app.db.session import SessionLocal
 from app.main import app
 from app.pipeline import inbox
+from app.pipeline.reconcile import apply
 from eval import degrade, generator
 
 OUT = Path(os.environ.get("DEMO_DIR") or Path(get_settings().storage_dir) / "demo")
@@ -88,7 +92,7 @@ def main():
 
 def _load(client):
     h = {"X-API-Key": get_settings().api_key}
-    boss, clerk = ({**h, "Authorization": f"Bearer {token}"} for token in demo_tokens())
+    boss, payer = ({**h, "Authorization": f"Bearer {token}"} for token in demo_tokens())
     # rendered PDFs carry a timestamp, so a second upload would not be caught as a duplicate
     loaded = {d["filename"] for d in client.get("/documents?limit=200", headers=boss).json()["items"]}
     if "three_invoices.pdf" in loaded:
@@ -124,18 +128,18 @@ def _load(client):
     files.append(bad)
     files.append(demo_ledger(invs[:5]))
     files.append(demo_purchase_orders(invs))
-    csv = OUT / "register.csv"
-    csv.write_text("Invoice No;Date;Supplier;Total;Currency\n" + "\n".join(
+    register = OUT / "register.csv"
+    register.write_text("Invoice No;Date;Supplier;Total;Currency\n" + "\n".join(
         f"{i['invoice_number']};{i['invoice_date']};{i['supplier_name']};{i['total'].replace('.', ',')};{i['currency']}" for i in invs[5:8]),
         encoding="cp1252")
-    files.append(csv)
+    files.append(register)
     files += demo_bangladesh()
 
     ids = send(files)
     wait(client, boss, ids)
 
     approved = []
-    for name in ("inv0001.pdf", "inv0002.pdf"):
+    for name in ("inv0001.pdf", "inv0002.pdf", "mushak_6_3.pdf"):
         doc = next(d for d in client.get("/documents?limit=50", headers=boss).json()["items"] if d["filename"] == name)
         inv = client.get(f"/documents/{doc['id']}", headers=boss).json()["invoices"][0]
         if inv["status"] != "needs_review":
@@ -147,47 +151,59 @@ def _load(client):
     p = OUT / "new_bank_details.pdf"
     generator.render(again, p)
     wait(client, boss, send([p]))
-    demo_payments(client, boss, clerk, [i for i in approved if i["total"]])
+    demo_payments(client, payer, [i for i in approved if i["total"]])
 
 
 def demo_tokens() -> list[str]:
-    """Sessions for the demo approver and the demo clerk, made here: no password is involved."""
+    """Sessions for the demo approver and for the colleague who made the demo's
+    bank file, made here with no password. The colleague signs in nowhere: with
+    someone else as the maker, the demo approver may settle the bank lines."""
     if not (get_settings().demo_users or get_settings().demo_mode):
         raise RuntimeError("The demo batch needs DEMO_USERS=true.")
     system.ensure_demo_users()
     with SessionLocal() as db:
-        users = {u.username: u for u in db.scalars(select(User).where(User.username.in_(("farhan", "nadia")), User.active.is_(True)))}
-        if len(users) < 2:
-            raise RuntimeError("The demo reviewers nadia and farhan are not set up on this installation.")
-        return [make_token(users[n].id, users[n].password_hash) for n in ("farhan", "nadia")]
+        boss = db.scalar(select(User).where(User.username == "farhan", User.active.is_(True)))
+        if boss is None:
+            raise RuntimeError("The demo reviewer farhan is not set up on this installation.")
+        payer = db.scalar(select(User).where(User.username == "rafiq"))
+        if payer is None:
+            payer = User(username="rafiq", name="Rafiq Ahmed", role="approver", password_hash=hash_password(secrets.token_urlsafe(32)))
+            db.add(payer)
+            db.commit()
+        return [make_token(u.id, u.password_hash) for u in (boss, payer)]
 
 
-def demo_payments(client, boss, clerk, invoices):
-    """One payment run at the bank, and a bank statement that confirms its first
-    payment, is off by a fee on the second, and shows a debit nobody planned."""
+def demo_payments(client, payer, invoices):
+    """One payment run at the bank, and a bank statement that is off by a fee on
+    the last payment, confirms the others, and shows a debit nobody planned."""
     if not invoices:
         return
     today = date.today()
-    run = client.post("/payment-runs", headers=boss, json={"planned_date": today.isoformat(), "name": "Demo run",
+    run = client.post("/payment-runs", headers=payer, json={"planned_date": today.isoformat(), "name": "Demo run",
                                                            "invoice_ids": [i["id"] for i in invoices]})
     if run.status_code != 201:
         print("no demo run:", run.text[:200])
         return
     rid = run.json()["id"]
-    for step, body in (("file", {"format": "pain001"}), ("sent", None)):
-        r = client.post(f"/payment-runs/{rid}/{step}", headers=boss, json=body)
+    for step, body in (("file", {"format": "csv"}), ("sent", None)):
+        r = client.post(f"/payment-runs/{rid}/{step}", headers=payer, json=body)
         if r.status_code != 200:
             print("no demo payment:", r.text[:200])
             return
-    items = client.get(f"/payment-runs/{rid}", headers=boss).json()["items"]
-    rows = ["Date,Description,Debit,Credit,Currency,Reference,Beneficiary"]
+    items = client.get(f"/payment-runs/{rid}", headers=payer).json()["items"]
+    items.sort(key=lambda i: i["currency"] != "BDT")  # the taka payment is confirmed, the foreign one carries the fee
+    buf = io.StringIO()
+    rows = csv.writer(buf, lineterminator="\n")
+    rows.writerow(["Date", "Description", "Debit", "Credit", "Currency", "Reference", "Beneficiary"])
     for k, it in enumerate(items):
-        amount = Decimal(it["amount"]) + (Decimal("15.00") if k else Decimal("0"))  # the second one carries a bank fee
-        rows.append(f'{today.isoformat()},Transfer {it["end_to_end_id"]},{amount},,{it["currency"]},{it["end_to_end_id"]},{it["creditor_name"]}')
-    rows.append(f"{today.isoformat()},Card terminal rent,1250.00,,BDT,TRM-8841,Example Terminals Ltd")
-    # the clerk uploads it: whoever made the bank file cannot confirm their own payments
-    r = client.post("/bank-statements", headers=clerk, files={"file": ("demo-statement.csv", "\n".join(rows).encode(), "text/csv")})
-    print("demo statement", r.status_code, r.json().get("reconciliation") if r.status_code == 201 else r.text[:200])
+        amount = Decimal(it["amount"]) + (Decimal("15.00") if k == len(items) - 1 else Decimal("0"))  # the last one carries a bank fee
+        rows.writerow([today.isoformat(), f"Transfer {it['end_to_end_id']}", amount, "", it["currency"], it["end_to_end_id"], it["creditor_name"]])
+    rows.writerow([today.isoformat(), "Card terminal rent", "1250.00", "", "BDT", "TRM-8841", "Example Terminals Ltd"])
+    with SessionLocal() as db:
+        clerk = db.scalar(select(User).where(User.username == "nadia"))
+        apply.import_statement(db, "demo-statement.csv", buf.getvalue().encode(), None, clerk.name if clerk else "Demo", clerk.id if clerk else None)
+        print("demo statement", apply.reconcile(db))
+        db.commit()
 
 
 def send(files) -> list[str]:

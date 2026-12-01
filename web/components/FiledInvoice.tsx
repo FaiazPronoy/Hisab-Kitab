@@ -45,7 +45,7 @@ export default function FiledInvoice() {
         </div>
       </div>
       <figcaption className="mt-4 grid grid-cols-[6rem_1fr] gap-x-3 gap-y-1 text-[13px]">
-        <span className="text-muted">{t("Total", "মোট")}</span><span className="num text-ink">3,826,618.91 BDT</span>
+        <span className="text-muted">{t("Total", "মোট")}</span><span className="num text-ink">38,26,618.91 BDT</span>
         <span className="text-muted">{t("Read from", "যেখান থেকে")}</span><span className="num text-cobalt">P1:L19, &ldquo;Total payable 38,26,618.91&rdquo;</span>
         <span className="text-muted">{t("Checks", "যাচাই")}</span><span className="text-passed">{t("VAT at 15%, BIN has 13 digits, total adds up", "ভ্যাট ১৫%, BIN ১৩ অঙ্ক, যোগফল মেলে")}</span>
       </figcaption>

@@ -31,7 +31,7 @@ export function InTaka({ b }: { b: BdtTotals | undefined }) {
       {b.lines.map((l) => l.currency === "BDT"
         ? <span key="BDT" className="block text-[12px] text-ink2"><Money v={l.bdt} ccy="BDT" code={false} /> <span className="text-muted">{t("already in taka", "আগে থেকেই টাকায়")}</span></span>
         : <Converted key={l.currency} bdt={l.bdt} rate={l.rate} date={l.rate_date} ccy={l.currency} />)}
-      <span className="block text-[12px] font-medium text-ink">{t("In taka", "টাকায়")} <Money v={b.total} ccy="BDT" code={false} /></span>
+      {b.lines.length > 0 && <span className="block text-[12px] font-medium text-ink">{t("In taka", "টাকায়")} <Money v={b.total} ccy="BDT" code={false} /></span>}
       {b.missing.length > 0 && <span className="block text-[12px] text-review">{t(`No rate for ${b.missing.join(", ")}: left out`, `${b.missing.join(", ")}-এর হার নেই: বাদ রাখা হয়েছে`)}</span>}
     </span>
   );

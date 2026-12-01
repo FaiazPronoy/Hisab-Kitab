@@ -45,7 +45,7 @@ export default function DocumentDetail({ params }: { params: Promise<{ id: strin
   if (doc.isError && !doc.data) return <>{back}<ErrorNote retry={() => doc.refetch()}>{t("Could not load this file.", "ফাইলটি লোড হয়নি।")} {(doc.error as Error).message}</ErrorNote></>;
   const d = doc.data;
   if (!d) return <>{back}<Empty>{t("File not found.", "ফাইল পাওয়া যায়নি।")}</Empty></>;
-  const unit = d.kind === "sheet" ? t("sheets", "শিট") : t("pages", "পাতা");
+  const unit = d.kind === "sheet" ? t(d.page_count === 1 ? "sheet" : "sheets", "শিট") : t(d.page_count === 1 ? "page" : "pages", "পাতা");
   const events = hist.data || [];
 
   return (

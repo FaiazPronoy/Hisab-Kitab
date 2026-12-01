@@ -33,7 +33,7 @@ def ensure_demo_users() -> bool:
     from app.core.auth import hash_password
     from app.db.models import User
     from app.db.session import SessionLocal
-    if not get_settings().demo_users:
+    if not (get_settings().demo_users or get_settings().demo_mode):
         return False
     with SessionLocal() as db:
         if db.scalar(select(func.count()).select_from(User)):
@@ -79,8 +79,8 @@ def scan_inbox(db: Session = Depends(get_db), _actor: Actor = Depends(get_actor)
 
 
 def _load_demo():
-    from scripts import seed_demo
     try:
+        from scripts import seed_demo
         seed_demo.main()
         _demo.update(state="loaded", error=None)
     except Exception as e:  # shown on the welcome screen; the app keeps running

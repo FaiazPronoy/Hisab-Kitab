@@ -69,7 +69,7 @@ services:
 
   worker:
     <<: *app
-    command: celery -A app.workers.celery_app worker -B -Q ingest,ocr,extract,index,ocr_heavy --concurrency=${WORKER_CONCURRENCY:-1} --loglevel=INFO
+    command: celery -A app.workers.celery_app worker -B -s /tmp/celerybeat-schedule -Q ingest,ocr,extract,index,ocr_heavy --concurrency=${WORKER_CONCURRENCY:-1} --loglevel=INFO
     tmpfs:
       - /tmp
       - /home/app

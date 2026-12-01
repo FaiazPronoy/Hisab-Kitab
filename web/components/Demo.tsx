@@ -1,4 +1,5 @@
 "use client";
+import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { api } from "@/lib/api";
@@ -49,4 +50,12 @@ export function DemoTour() {
       </ol>
     </section>
   );
+}
+
+/** an upload form, or on the public demo a line saying why there is none */
+export function IfUploads({ children }: { children: ReactNode }) {
+  const { t } = useLang();
+  const sys = useSystem();
+  if (sys.data?.uploads !== false) return <>{children}</>;
+  return <p className="text-sm text-ink2">{t("Uploads are off in this demo; its samples are already loaded.", "এই ডেমোতে আপলোড বন্ধ; নমুনা আগে থেকেই লোড করা।")}</p>;
 }

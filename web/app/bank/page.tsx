@@ -2,6 +2,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { useRef, useState } from "react";
+import { IfUploads } from "@/components/Demo";
 import { useSession } from "@/components/Shell";
 import { Button, Empty, ErrorNote, Loading, Money, Note, PageTitle, Sheet, Status, inputCls, linkCls } from "@/components/ui";
 import { api, raw } from "@/lib/api";
@@ -244,7 +245,7 @@ export default function Bank() {
   return (
     <>
       <PageTitle title={t("Bank reconciliation", "ব্যাংক মেলানো")} right={<button type="button" className={linkCls} onClick={exportCsv}>{t("Download as CSV", "CSV ডাউনলোড")}</button>} />
-      <Sheet className="mb-6"><div className="px-5 py-4"><Upload done={(m) => { setNote(m); refresh(); }} /><SaveLayout done={refresh} /></div></Sheet>
+      <Sheet className="mb-6"><div className="px-5 py-4"><IfUploads><Upload done={(m) => { setNote(m); refresh(); }} />{approver && <SaveLayout done={refresh} />}</IfUploads></div></Sheet>
       {note && <div className="mb-6"><Note>{note}</Note></div>}
       {q.isLoading ? <Loading rows={5} /> : q.isError || !d ? <ErrorNote retry={() => q.refetch()}>{t("Reconciliation did not load.", "মেলানোর তালিকা লোড হয়নি।")}</ErrorNote> : (
         <>

@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { useRef, useState } from "react";
 import { Button, Empty, ErrorNote, Loading, PageTitle, Sheet, inputCls } from "@/components/ui";
+import { IfUploads } from "@/components/Demo";
 import { api } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 
@@ -106,8 +107,10 @@ export default function Receipts() {
         <Sheet title={t("Enter a receipt", "প্রাপ্তি লিখুন")}><div className="px-5 py-4"><Enter done={done} /></div></Sheet>
         <Sheet title={t("Upload a spreadsheet", "স্প্রেডশিট আপলোড")}>
           <div className="space-y-4 px-5 py-4">
+            <IfUploads>
             <Upload kind="grns" label={t("Goods received notes (GRN No, PO Number, Item, Qty Received, Date)", "মাল প্রাপ্তির নোট (GRN No, PO Number, Item, Qty Received, Date)")} done={done} />
             <Upload kind="po_lines" label={t("Purchase order lines (PO Number, Item, Qty, Unit Price)", "ক্রয় আদেশের লাইন (PO Number, Item, Qty, Unit Price)")} done={done} />
+            </IfUploads>
           </div>
         </Sheet>
       </div>

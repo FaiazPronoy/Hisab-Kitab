@@ -2,6 +2,7 @@
 import clsx from "clsx";
 import { useRef, useState } from "react";
 import { Button, Sheet } from "@/components/ui";
+import { IfUploads } from "@/components/Demo";
 import { api } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 
@@ -42,13 +43,13 @@ export default function SupplierStatement({ supplierKey }: { supplierKey: string
   const label = (it: Item) => it.left_value || it.right_value || "-";
   return (
     <Sheet title={t("Check their statement", "ওদের স্টেটমেন্ট মেলান")} className="mt-6">
-      <div className="flex flex-wrap items-end gap-3 px-4 py-4">
+      <div className="px-4 py-4"><IfUploads><div className="flex flex-wrap items-end gap-3">
         <label className="text-[13px] text-ink2">{t("Statement of account", "হিসাবের বিবরণী")}
           <input ref={file} type="file" accept=".csv,.xlsx,.pdf" className="mt-1 block text-sm text-ink file:mr-3 file:h-9 file:rounded-[2px] file:border file:border-control file:bg-sheet file:px-3 file:text-ink" />
         </label>
         <Button variant="secondary" pending={busy} onClick={send}>{t("Compare with our books", "আমাদের খাতার সাথে মেলান")}</Button>
         {err && <p className="w-full text-sm text-failed" role="alert">{err}</p>}
-      </div>
+      </div></IfUploads></div>
       {items && GROUPS.map(([cats, title, ink]) => {
         const rows = items.filter((i) => cats.includes(i.category));
         if (!rows.length) return null;

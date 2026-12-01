@@ -107,3 +107,13 @@ def test_payments_sent_long_ago_and_never_confirmed_are_listed():
     old = pay(1)
     old.sent_on = date(2026, 11, 1)
     assert [p.id for p in stale([old, pay(2)], DAY, 5)] == ["P1"]
+
+
+def test_a_reference_printed_inside_the_text_counts_when_it_is_the_only_one():
+    p, q = pay(1), pay(2, amount="500.00")
+    d = one([line("-1000.00", text=f"FT TO PADMA {p.end_to_end_id} CHQ")], [p, q])
+    assert (d.action, d.tier, d.item_ids) == ("confirm", "1", ["P1"])
+    d = one([line("-1010.00", text=f"FT {p.end_to_end_id}")], [pay(1), q])
+    assert (d.action, d.problem) == ("exception", "amount_mismatch")
+    both = one([line("-1500.00", text=f"{p.end_to_end_id} {q.end_to_end_id}")], [pay(1), q])
+    assert both.tier != "1"

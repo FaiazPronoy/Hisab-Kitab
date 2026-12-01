@@ -2,7 +2,7 @@
 No model takes part: a payment is confirmed only by these rules or by a person.
 
 For each money-out line, in this order:
-  Tier 1  its EndToEndId is one of our payments, and amount, currency,
+  Tier 1  its EndToEndId, in its own column or inside the text, is one of our payments, and amount, currency,
           beneficiary account and date all agree: confirm.
   Tier 2  no usable EndToEndId, but the line names exactly one open payment's
           invoice number, with the same amount and currency and the same
@@ -121,6 +121,11 @@ def _evidence(line: BankLine, p: Pay) -> dict:
 def _debit(line: BankLine, pays: list[Pay], by_ref: dict, runs: dict, claimed: set, rules: Rules) -> Decision:
     # Tier 1: our own reference came back
     p = by_ref.get(line.end_to_end_id or "")
+    if p is None:
+        # many banks print the reference only inside the text or their own reference column; it is unique, so one hit is enough
+        text = " ".join(x for x in (line.bank_reference, line.description) if x)
+        hits = {t for t in TOKEN.findall(text) if t in by_ref}
+        p = by_ref[hits.pop()] if len(hits) == 1 else None
     if p is not None:
         probs = _problems(line, p, claimed)
         if probs:

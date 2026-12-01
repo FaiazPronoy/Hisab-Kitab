@@ -2,6 +2,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { useEffect, useState } from "react";
+import { useSession } from "@/components/Shell";
 import { Button, Sheet, inputCls } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
@@ -13,6 +14,7 @@ const pct = (r: string) => `${(Number(r) * 100).toLocaleString("en-US", { maximu
 
 /** which VDS and TDS category a supplier is in; taka payments to it are paid net */
 export default function Withholding({ supplierKey }: { supplierKey: string }) {
+  const session = useSession();
   const { t } = useLang();
   const qc = useQueryClient();
   const rates = useQuery({ queryKey: ["withholding-rates"], queryFn: () => api<{ vds: Rate[]; tds: Rate[] }>("/withholding/rates") });
@@ -54,7 +56,7 @@ export default function Withholding({ supplierKey }: { supplierKey: string }) {
           {t("Proof of return submission (PSR) seen", "রিটার্ন জমার প্রমাণ (পিএসআর) দেখা হয়েছে")}
         </label>
         <div className="flex flex-wrap items-center gap-3">
-          <Button variant="secondary" pending={busy} onClick={save}>{t("Save", "সংরক্ষণ")}</Button>
+          <Button variant="secondary" pending={busy} disabled={session?.role !== "approver"} title={session?.role !== "approver" ? t("An approver sets this", "অনুমোদনকারী এটি ঠিক করেন") : undefined} onClick={save}>{t("Save", "সংরক্ষণ")}</Button>
           {msg && <span className={clsx("text-[13px]", msg.bad ? "text-failed" : "text-ink2")} role="status">{msg.text}</span>}
         </div>
         <details className="text-[13px] text-muted">

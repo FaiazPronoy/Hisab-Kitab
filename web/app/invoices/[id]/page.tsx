@@ -38,7 +38,9 @@ export default function Workstation({ params }: { params: Promise<{ id: string }
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["inv", id], queryFn: () => api<any>(`/invoices/${id}`) });
   const inv = q.data;
-  const [page, setPage] = useState<number | null>(null);
+  const [picked, setPage] = useState<number | null>(null);
+  // the invoice's first page until another is picked; worked out here, so an invoice already in the cache shows its page at once
+  const page = picked ?? (inv ? inv.page_start || 1 : null);
   const [focus, setFocus] = useState<string | null>(null);
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [findings, setFindings] = useState<Finding[] | null>(null);
@@ -47,7 +49,6 @@ export default function Workstation({ params }: { params: Promise<{ id: string }
   // the money field being typed in shows its raw value; every other one is grouped like the page
   const [typing, setTyping] = useState<string | null>(null);
 
-  useEffect(() => { if (inv && page == null) setPage(inv.page_start || 1); }, [inv, page]);
   useEffect(() => { setEdits({}); setFindings(null); setFocus(null); setPage(null); setMsg(null); }, [id]);
 
   const fields: Record<string, Field> = inv?.fields || {};
