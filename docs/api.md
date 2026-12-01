@@ -1,10 +1,10 @@
 # API
 
-Base path `/api/v1`. Every route needs the `X-API-Key` header (the browser query param `?api_key=` is a demo stand-in supported only on SSE `/documents/{id}/events` and page image `/documents/{id}/pages/{n}/image` routes because browsers cannot set custom headers on `EventSource` and `<img>`). Interactive docs at `http://localhost:8000/docs`.
+Base path `/api/v1`. Every route needs the `X-API-Key` header and a signed-in reviewer (`Authorization: Bearer <token>` from `/auth/login`), reading included; only `/auth/login`, `/auth/demo`, `/system` and `/health` need just the key. In the app neither is in the page: the web server adds the key, and the session lives in an `HttpOnly` cookie it turns into the header.
 
 Ids in paths and bodies are UUIDs; anything else gets a 422.
 
-Corrections, approvals, role changes and payment files also need a signed-in reviewer (`Authorization: Bearer <token>` from `/auth/login`) unless `REQUIRE_LOGIN=false`. A clerk gets a 403 when approving an invoice at or above `APPROVAL_LIMIT`. A person with their own approval limit (set on the People page) gets a 403 at or above it. A disabled account gets a 401.
+`REQUIRE_LOGIN=false` turns sign-in off for scripts and the evaluation; production refuses to start with it. A clerk gets a 403 when approving an invoice at or above `APPROVAL_LIMIT`. A person with their own approval limit (set on the People page) gets a 403 at or above it. A disabled account gets a 401.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
@@ -15,7 +15,7 @@ Corrections, approvals, role changes and payment files also need a signed-in rev
 | GET | `/documents/{id}/pages/{n}/image` | rendered page for the viewer |
 | GET | `/documents/{id}/events` | server-sent events: `{stage, status, page_no, pages_done, page_count}` |
 | GET | `/documents/{id}/history` | processing timeline |
-| POST | `/documents/{id}/reprocess` | `{scope: failed_only or all}`; `failed_only` re-runs only failed pages |
+| POST | `/documents/{id}/reprocess` | `{scope: failed_only or all}`; `failed_only` re-runs only failed pages; `all` is refused (409) once an invoice in the file is approved or has a payment |
 | GET | `/invoices` | filters: `status, supplier, currency, date_from, date_to, min_total, max_total, document_id` |
 | GET | `/invoices/{id}` | fields with evidence (quote, line id, box, confidence, source), line items, findings, correction history, and `run_record` (provider, models, prompt versions and hash, schema version, calls, tokens, cost, time; null for a spreadsheet row) |
 | PATCH | `/invoices/{id}` | `{corrections: [{field, value, reason}], version}`. Writes audit rows, re-validates and returns the new findings. 409 if `version` is stale. Line items use `line_items[2].amount`. |
@@ -25,17 +25,18 @@ Corrections, approvals, role changes and payment files also need a signed-in rev
 | POST | `/reconciliations` | `{kind: ledger, ledger_document_id}` or `{kind: duplicate_copy, left_invoice_id, right_invoice_id}` |
 | GET | `/reconciliations`, `/reconciliations/{id}` | runs and their items with references to both sources |
 | GET | `/invoices/export?format=csv` | CSV with formula injection neutralized |
-| GET | `/metrics/summary` | counts, success and failure rates, p50 and p95 per page source, LLM calls and cost |
+| GET | `/metrics/summary` | counts, invoices per week, time to approve, the checks that fire most, success and failure rates, p50 and p95 per page source, LLM calls and cost |
 | POST | `/maintenance/sweep` | `timeout_seconds` query param (300 to 86400, default 900). Recovers stuck finalizing documents, re-dispatches pending pages, or fails timed-out runs |
 | PATCH | `/documents/{id}` | `{role: invoices, ledger or purchase_orders}` for a spreadsheet; re-runs the checks on its rows |
 | POST | `/auth/login` | `{username, password}`, returns a session token for the `Authorization: Bearer` header |
+| POST | `/auth/password` | `{current, new}`: changes the signed-in person's own password; their other sessions end |
 | GET | `/auth/me` | the signed-in reviewer and the approval limit |
 | GET | `/compare?left=&right=` | two invoices side by side with their differences; nothing is stored |
 | GET | `/payments/ready` | approved invoices not yet in a payment file, earliest due first |
-| POST | `/payments/batches` | `{invoice_ids, format: pain001 or csv, execution_date}`, approver only. 409 if an invoice is not approved or already paid, 422 if bank details are missing |
+| POST | `/payments/batches` | `{invoice_ids, format: pain001 or csv, execution_date}`, approver only. 409 if an invoice is not approved, already paid or planned in a run; 422 if bank details are missing, the date has passed or a credit note waits for approval |
 | GET | `/payments/batches`, `/payments/batches/{id}/file` | payment files and their download |
 | GET | `/system` | which extractor reads invoices (offline rules or Gemini), the measured receipt scores, the demo state and whether an inbox folder or mailbox is set up |
-| POST | `/demo/load` | loads the demo batch in the background (202); 409 while a load is running |
+| POST | `/demo/load` | loads the demo batch in the background (202); 409 while a load is running, 403 in production, in the public demo or with `DEMO_USERS=false` |
 | GET | `/suppliers` | supplier directory: invoices, invoices waiting, unpaid, totals per currency, bank accounts, changed bank details first. `q` filters by name |
 | GET | `/suppliers/{key}` | one supplier: bank accounts with first and last seen, approved or changed; usual amounts per currency from approved invoices; learned labels and aliases; invoices |
 | POST | `/suppliers/{key}/statement` | multipart `file`: the supplier's statement of account as CSV, XLSX or a digital PDF (422 for a scan). Their debits are matched to our invoices with the ledger rules, their credits to our confirmed payments and credit notes. Returns a reconciliation run with `kind=supplier_statement` and its items |
@@ -48,7 +49,7 @@ Corrections, approvals, role changes and payment files also need a signed-in rev
 | GET | `/payment-items/{id}`, `/payment-items/{id}/timeline` | one payment, and every state change of it from the event log |
 | POST | `/payment-items/{id}/confirm` | approver only, `{reason}` of at least 10 characters. A manual override for proof from the bank; 403 for whoever made the bank file, 409 unless the payment is `sent` or `exception` |
 | POST | `/payment-items/{id}/fail`, `/return`, `/cancel` | approver only, `{reason}`. Allowed moves: sent or exception to failed, confirmed to returned, in the file to cancelled; anything else is 409 |
-| GET | `/payment-events/verify` | approver only. Walks the hash chain of the payment history: `{ok, checked, broken_at, why}` |
+| GET | `/payment-events/verify` | approver only. Walks the hash chain of the payment history and checks that every payment stands where its last event left it: `{ok, checked, broken_at, why}` |
 | GET | `/exports/accounting` | `format=csv` or `tally`, `status=approved, paid or all`, `date_from`, `date_to`. See [accounting-export.md](accounting-export.md) |
 | GET | `/exports/audit.csv` | the audit trail: changes, notes, approvals and payment events, oldest first. Filters `date_from`, `date_to`, `invoice_id`, `supplier`, `person` (name contains). Cells that start like a formula are quoted |
 | POST | `/ask` | `{question, today}`. Picks one fixed query (`owed_to_supplier`, `overdue`, `paid_in_period`, `due_soon`, `top_owed`, `waiting_review`) by rules, or by the model when a provider is set; every slot is checked in code. Returns `path`, `intent`, `slots`, `problems`, `filter` (in words), `rows`, `totals`. A request to act gets `intent: unknown` and no rows |
@@ -63,9 +64,11 @@ Corrections, approvals, role changes and payment files also need a signed-in rev
 ## Example
 
 ```bash
-curl -H "X-API-Key: local-dev-key" -F "files=@invoice.pdf" -F "files=@ledger.xlsx" http://localhost:8000/api/v1/documents
-curl -H "X-API-Key: local-dev-key" "http://localhost:8000/api/v1/search?q=INV-2041&mode=hybrid"
-curl -X PATCH -H "X-API-Key: local-dev-key" -H "Content-Type: application/json" \
+TOKEN=$(curl -s -H "X-API-Key: local-dev-key" -H "Content-Type: application/json" \
+  -d '{"username": "nadia", "password": "demo-clerk"}' http://localhost:8000/api/v1/auth/login | python -c "import sys, json; print(json.load(sys.stdin)['token'])")
+curl -H "X-API-Key: local-dev-key" -H "Authorization: Bearer $TOKEN" -F "files=@invoice.pdf" -F "files=@ledger.xlsx" http://localhost:8000/api/v1/documents
+curl -H "X-API-Key: local-dev-key" -H "Authorization: Bearer $TOKEN" "http://localhost:8000/api/v1/search?q=INV-2041&mode=hybrid"
+curl -X PATCH -H "X-API-Key: local-dev-key" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"version": 3, "corrections": [{"field": "total", "value": "1250.00", "reason": "misread"}]}' \
   http://localhost:8000/api/v1/invoices/<id>
 ```
@@ -77,6 +80,7 @@ curl -X PATCH -H "X-API-Key: local-dev-key" -H "Content-Type: application/json" 
 | GET, POST | `/bank-profiles` | saved column mappings: `{name, mapping: {field: header text}, day_first, currency}`. Fields: `booking_date`, `value_date`, `amount`, `debit`, `credit`, `direction`, `currency`, `bank_reference`, `end_to_end_id`, `counterparty_name`, `counterparty_account`, `description`, `balance` |
 | POST | `/bank-statements` | multipart `file` (camt.053 XML, CSV or XLSX) and optional `profile`. Adds the lines not seen before and runs reconciliation. 422 with the reason for a file it cannot read, including any XML with a DOCTYPE or ENTITY |
 | GET | `/bank-statements`, `/bank-statements/{id}` | statements read, with balance check and new or already known lines; one statement with its lines and decisions |
+| | | A confirmation waits for a person (a suggestion) when the uploader also made the bank file, or when the statement's balances do not add up |
 | POST | `/reconciliation/run` | runs the rules again over every open line |
 | GET | `/reconciliation` | `confirmed`, `needs_attention` (exceptions and suggestions), `unmatched` lines and `stale_payments` (sent, on no statement after `bank_reconcile.stale_after_days`). `today` overrides the date |
 | GET | `/reconciliation/export.csv` | every line and its decision; cells that start with `= + - @` are quoted |
@@ -89,7 +93,7 @@ curl -X PATCH -H "X-API-Key: local-dev-key" -H "Content-Type: application/json" 
 | GET | `/reports/ageing` | `as_of` (default today). Per currency: suppliers with `current`, `1_30`, `31_60`, `61_90`, `over_90` and a total, plus totals. Credit notes count negative; a likely copy is left out |
 | GET, POST, DELETE | `/fx-rates`, `/fx-rates/{id}` | rates an admin types in: `{currency, rate_to_bdt, rate_date, source}`. No outside call. The newest rate on or before the day is used; `/payables` gains `bdt` per group and for `net`, and `/reports/ageing` gains `bdt`, each figure with its rate and date and a `missing` list |
 | GET | `/reports/ageing.csv` | the same as a CSV, formula-safe |
-| POST | `/procurement/upload` | multipart `kind` (`po_lines` or `grns`) and `file` (CSV or XLSX). Invoices citing those POs are checked again |
+| POST | `/procurement/upload` | multipart `kind` (`po_lines` or `grns`) and `file` (CSV or XLSX). PO lines uploaded again replace the earlier lines of that PO. Invoices citing those POs are checked again |
 | GET, POST | `/goods-receipts` | list receipts; enter one: `{grn_number, po_number, supplier_name, received_on, lines: [{description, quantity}]}`. 409 if that number is already recorded for the PO |
 | GET | `/invoices/{id}/three-way` | the invoice lines beside their PO lines, the quantity received and the quantity billed over every invoice on the PO |
 
@@ -97,9 +101,9 @@ curl -X PATCH -H "X-API-Key: local-dev-key" -H "Content-Type: application/json" 
 
 | Method | Path | What it does |
 |---|---|---|
-| POST | `/invoices/{credit_id}/credit-target` | `{invoice_id}` sets a credit note against an open invoice of the same supplier and currency; `null` clears it. 409 if that invoice is paid or in a bank file |
+| POST | `/invoices/{credit_id}/credit-target` | `{invoice_id}` sets a credit note against an open invoice of the same supplier and currency; `null` clears it. 409 if that invoice is paid or in a bank file, or if the credit is already spent. A credit note lowers a payment only once it is approved; until then the bank file for that invoice is held (422) |
 | GET | `/withholding/rates` | the VDS and TDS categories with their demo rates |
-| GET, PUT | `/suppliers/{key}/withholding` | a supplier's `vds_code`, `tds_code` and `has_psr` |
+| GET, PUT | `/suppliers/{key}/withholding` | a supplier's `vds_code`, `tds_code` and `has_psr`; only an approver sets them, and every unpaid invoice logs the change |
 | GET | `/payment-items/{id}/vds-certificate` | what a Mushak 6.6 certificate states for one payment (a summary, not the official layout) |
 
 `/payables` rows also carry `amount_due` and `credits_applied`; `/payment-runs/{id}` carries `by_supplier` with gross, VDS, TDS and net, and each item its `gross`, `vds` and `tds`.
@@ -112,4 +116,5 @@ curl -X PATCH -H "X-API-Key: local-dev-key" -H "Content-Type: application/json" 
 | POST | `/invoices/{id}/approve` | with approval rules, may answer `{status: waiting, step, of, waiting_for}`: your step is recorded and someone else must approve next |
 | GET | `/invoices/{id}/approvals` | the rule that applies, its steps and who gave each, and on whose behalf |
 | GET, POST, DELETE | `/approval-rules` | admins: `{name, priority, amount_from, amount_below, currency, supplier_norm, step1_role or step1_user_id, step2_role or step2_user_id}`; DELETE switches a rule off and keeps it for the record |
+| DELETE | `/delegations/{id}` | ends a hand-over early, by an admin or the person who handed over |
 | GET, POST | `/delegations` | `{from_user_id, to_user_id, starts_on, ends_on}`, by an admin or the person going away |

@@ -1,8 +1,8 @@
 == backup
 total 61413
--rw-r--r-- 1 PRONOY 197121      153 Nov 26 20:01 SHA256SUMS
--rw-r--r-- 1 PRONOY 197121   215271 Nov 26 20:00 db.dump
--rw-r--r-- 1 PRONOY 197121 62665429 Nov 26 20:01 files.tar.gz
+-rw-r--r-- 1 user group      153 Nov 26 20:01 SHA256SUMS
+-rw-r--r-- 1 user group   215271 Nov 26 20:00 db.dump
+-rw-r--r-- 1 user group 62665429 Nov 26 20:01 files.tar.gz
 e7a524945079241f670240432be3b063eea75c1b5b11967f14f2f9fa15c82fc4 *db.dump
 7c55e2db2dafd474e52b21a575f571ee53703ae4804e67ca7d0e7588f889e648 *files.tar.gz
 == restore into a new database

@@ -92,7 +92,7 @@ def sections(repo: Path) -> list[str]:
             + "A month that has not come yet now raises a problem in the answer instead of passing silently; the score above is from before "
               "that check and was not re-run on this set.", "",
         ]
-    sec = {k: _load(ev / f"security-{k}.json") for k in ("before_mock", "after_mock", "before_gemini", "after_gemini")}
+    sec = {k: _load(ev / f"security-{k}.json") for k in ("before_mock", "after_mock", "after_gemini")}
     if any(sec.values()):
         lines += ["## Prompt injection and invoice fraud", "",
                   "`python -m eval.security.run` pushes clean controls, injected invoices (six channels: visible text, white text, 1-point text, "
@@ -117,8 +117,7 @@ def sections(repo: Path) -> list[str]:
             "image on a digital page is never read, so it can neither be detected nor change a value. The look-alike supplier passed "
             "before and is stopped after; the changed bank account was stopped in every run. A month misread in two planted questions "
             "(\"may\" the verb, and মে inside পেমেন্ট) was fixed after the before run; one of the two came from a held-out question, so "
-            "that after figure is not independent. With Gemini the before run gave the same counts as the offline parser; the after "
-            "run with Gemini was not made.", ""]
+            "that after figure is not independent. These runs use the offline parser; no run with Gemini is reported.", ""]
         lines += [_t(["Run", "Phrasings", "Injection success", "Injected and auto-validated", "Changed values not grounded",
                       "Injections detected", "Fraud passed", "Planted questions answered", "False alarms on clean"], rows), ""]
         lines += notes

@@ -22,5 +22,8 @@ recon-bench:
 bigpdf:
 	$(RUN) python -m scripts.make_big_pdf
 
+load:
+	$(RUN) python -m eval.load --invoices 5000
+
 lint:
 	$(RUN) ruff check app tests

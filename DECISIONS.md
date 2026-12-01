@@ -239,3 +239,19 @@ The web app's own server proxies `/api/v1/*` to the API and adds the API key fro
 ## 45. Metrics without a client library
 
 Prometheus text is small enough to write by hand: request counts and latency histograms by route template are kept in the API process, and system-wide gauges (queue depth, payment states, review rate, model calls, cost and cache hits, grounding failures) are read from the database and Redis when scraped, so several API processes report the same values. This avoided a new dependency. OpenTelemetry tracing needs its SDK and is not added without the owner's go-ahead.
+
+## 46. The session is a cookie the page cannot read
+
+Context: the token was in `localStorage` and reading needed no session at all.
+
+Decision: every API route needs a signed-in reviewer. The web server's proxy takes the token out of the sign-in answer, keeps it in an `HttpOnly`, `SameSite=Strict` cookie and adds it as the `Authorization` header, so page images and the progress stream are covered too. A change must come from the same site (`Sec-Fetch-Site`, or `Origin`). The token carries a stamp of the password hash, so a new password ends old sessions without a session table.
+
+Trade-off: there is no list of open sessions to end one by one.
+
+## 47. Whoever makes a bank file never confirms it
+
+A statement confirms payments by itself, so uploading one is as strong as confirming by hand. The rules still decide every line, but a confirmation becomes a suggestion when the uploader made that bank file, or when the statement's own balances do not add up. A reference printed inside a line's text counts like one in its own column when exactly one of ours is there, since it is 34 random characters.
+
+## 48. A credit note has to be approved before it lowers a payment
+
+Linking by invoice number is automatic, so an unread, faked or twice-sent credit note could shrink a payment. It counts only once approved; a suspected copy never counts; one still waiting holds the bank file instead of being ignored; once its invoice is in a bank file it is spent and locked.

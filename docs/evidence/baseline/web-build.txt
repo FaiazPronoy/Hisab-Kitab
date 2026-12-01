@@ -12,9 +12,9 @@ tsc exit 0
 Error: Turbopack build failed with 1 error:
 ./app/globals.css
 Error: Error evaluating Node.js code
-Error: require() of ES Module D:\Course Content\Projects\Portfolio\Hisab-Kitab\web\node_modules\magic-string\dist\index.mjs not supported.
-Instead change the require of D:\Course Content\Projects\Portfolio\Hisab-Kitab\web\node_modules\magic-string\dist\index.mjs to a dynamic import() which is available in all CommonJS modules.
-    [at Object.<anonymous> (D:\Course Content\Projects\Portfolio\Hisab-Kitab\web\node_modules\@tailwindcss\node\dist\index.js:15:232)]
+Error: require() of ES Module web\node_modules\magic-string\dist\index.mjs not supported.
+Instead change the require of web\node_modules\magic-string\dist\index.mjs to a dynamic import() which is available in all CommonJS modules.
+    [at Object.<anonymous> (web\node_modules\@tailwindcss\node\dist\index.js:15:232)]
 
 Import trace:
   Client Component Browser:

@@ -12,11 +12,16 @@ Every extracted value points to the line it came from on the page. If the system
 | **History** | Built in November 2026: the pipeline in five days, then reviewer roles, supplier memory and payments, then Bangladeshi VAT invoices, payment runs, accounting export and the rest of the AP workflow |
 | **Docs** | [Architecture](docs/architecture.md), [Database schema](docs/schema.md), [API](docs/api.md), [Accounting export](docs/accounting-export.md), [Design decisions](DECISIONS.md), [Evaluation](EVALUATION.md) |
 
+![Review workstation: the page with every read value boxed, next to the checks that stopped it for new bank details](docs/images/workstation.png)
+
 | | |
 |---|---|
-| ![Review workstation: a value boxed on the page image, an invoice stopped for new bank details](docs/images/workstation.png) | ![Sign in: a Mushak 6.3 invoice filed in a manila folder](docs/images/sign-in.png) |
-| ![Inbox: the review pile with the worst problem boxed on the top invoice](docs/images/inbox.png) | ![What is due, grouped by due date with totals per currency](docs/images/due.png) |
-| ![Payment runs from plan to bank file to confirmed by the bank](docs/images/payments.png) | ![A supplier file with its bank details history](docs/images/supplier.png) |
+| ![Inbox: the next invoice to review, the rest of the queue and the upload box](docs/images/inbox.png) | ![What is due, grouped by due date with totals per currency](docs/images/due.png) |
+| ![Bank reconciliation: a bank line beside its payment with the difference marked](docs/images/bank.png) | ![Payment runs from plan to bank file to confirmed by the bank](docs/images/payments.png) |
+| ![A supplier file with its bank details history and usual amounts](docs/images/supplier.png) | ![Numbers: where invoices stand, invoices per week, time to approve, checks that fire most](docs/images/numbers.png) |
+| ![Accounts payable ageing per currency and supplier](docs/images/ageing.png) | ![Ask the ledger: the rows and the filter that was used](docs/images/ask.png) |
+
+![Sign in: a Mushak 6.3 invoice filed in a manila folder](docs/images/sign-in.png)
 
 ---
 
@@ -47,9 +52,9 @@ Every extracted value points to the line it came from on the page. If the system
 
 **Reviewing**
 - The page image with the evidence box drawn on it, next to the extracted fields
-- Fixing a value re-runs every check at once, and every change is kept in an audit log
+- Fixing a value re-runs every check at once, withdraws approvals given before, and every change is kept in an audit log
 - A review queue sorted by how serious the problems are
-- Reviewers sign in. A clerk approves invoices under a limit; larger ones need an approver, and whoever changed the amounts on a large invoice cannot also approve it
+- Reviewers sign in, and nothing can be read without signing in. A clerk approves invoices under a limit; larger ones need an approver, and whoever changed the amounts on a large invoice cannot also approve it
 - Supplier memory: when a reviewer fixes a field, the label printed before the value is remembered for that supplier and used on its next invoices. A value found this way still has to be on the page
 - A suspected duplicate opens side by side with the invoice it resembles
 - Light and dark themes, English and Bangla, and layouts for phone, tablet and desktop
@@ -59,7 +64,7 @@ Every extracted value points to the line it came from on the page. If the system
 - Amounts and dates printed in Bangla digits (`৳১,২৫,০০০.০০`), read and grounded like any other value
 - The seller's 13 digit BIN is read from the page with its line; a Mushak 6.3 VAT invoice without one, or with a wrong length, is flagged
 - VAT must be at a Bangladesh rate: 15%, or the reduced 10%, 7.5% and 5%
-- Credit notes (Mushak 6.7) and debit notes (Mushak 6.8) are recognised by their title or a CN- or DN- number. A credit note that names its original invoice is set against it: What is due shows the net, the bank file pays the net, and the ageing counts the money once. A person can set or clear it
+- Credit notes (Mushak 6.7) and debit notes (Mushak 6.8) are recognised by their title or a CN- or DN- number. A credit note that names its original invoice is set against it: once a person has approved it, What is due shows the net and the bank file pays the net; a copy of it never counts. A person can set or clear it
 - VAT and tax deducted at source (VDS and TDS) on taka payments: each supplier gets a category, a payment run shows gross, VDS, TDS and net per supplier, the bank file pays the net, Tally posts the withheld amounts to their own ledgers, and a Mushak 6.6 summary is kept per payment. The rates in `config/withholding.yaml` are demo values: check the current NBR order
 
 **Knowing what is due and paying it**
@@ -67,10 +72,10 @@ Every extracted value points to the line it came from on the page. If the system
 - What is due: every unpaid invoice as overdue, due in the next seven days, due later or with no due date, with totals per currency
 - Credit notes are listed apart and taken off what is owed; an invoice read twice (a PDF and a register row, or a flagged duplicate) is shown once in the totals, with a link to the copy
 - Payment runs: approved invoices grouped for one payment date; an approver makes its ISO 20022 `pain.001` or CSV bank file, then marks it sent to the bank
-- Paid means the bank confirmed it: each invoice in a bank file is one payment with its own `EndToEndId`, moving from in the file to sent, confirmed, failed, returned or exception. Only a confirmed payment sets the invoice paid; a returned one puts it back in What is due. An approver can confirm by hand with a written reason, but never a payment in a file they made
-- Every payment state change is written to an append-only log the database refuses to edit, chained with SHA-256 so a changed or removed entry is found
+- Paid means the bank confirmed it: each invoice in a bank file is one payment with its own `EndToEndId`, moving from in the file to sent, confirmed, failed, returned or exception. Only a confirmed payment sets the invoice paid; a returned one puts it back in What is due. An approver can confirm by hand with a written reason, but never a payment in a file they made, not even through a statement they upload
+- Every payment state change is written to an append-only log the database refuses to edit, chained with SHA-256 so a changed or removed entry is found, also one cut off the end
 - Bank statements in ISO 20022 `camt.053` XML, or a bank's CSV or XLSX export read with a column mapping saved per bank: lakh and crore grouping, Bangla digits, Tk, BDT and ৳, debit and credit columns or one signed amount, opening and closing balances checked. A statement uploaded twice, or two that overlap, add each bank line once
-- Bank reconciliation by fixed rules, in order: our `EndToEndId` with the same amount and currency; the invoice number with the same amount and the beneficiary's account or name and only one candidate; one debit for a whole run; a lookalike is only a suggestion. A bank fee, another currency, another account, two candidates, a second debit, a date before the bank file and a debit with no payment are always exceptions for a person. Money coming back marks the payment returned. No model takes part
+- Bank reconciliation by fixed rules, in order: our `EndToEndId`, in its own column or inside the text, with the same amount and currency; the invoice number with the same amount and the beneficiary's account or name and only one candidate; one debit for a whole run; a lookalike is only a suggestion. A bank fee, another currency, another account, two candidates, a second debit, a date before the bank file and a debit with no payment are always exceptions for a person. Money coming back marks the payment returned. No model takes part
 - An invoice in a bank file is locked, so it cannot be changed or paid twice
 - Accounts payable ageing: current, 1 to 30, 31 to 60, 61 to 90 and over 90 days past due, per supplier and currency, credit notes taken off, with a CSV export
 - Taka equivalents in What is due and the ageing, from rates an admin types in (nothing fetched from outside), with the rate and its date beside every converted figure; a currency without a rate is named and left out
@@ -167,6 +172,8 @@ Other measured results (offline parser unless a line says otherwise):
 
 - Bank reconciliation (`make recon-bench`, generated, seed 11, 25 November 2026): 1,000 payments and 941 bank lines of 16 kinds; 801 auto-confirmed, 0 false auto-confirmations, 88 of 88 planted problems sent to a person. The rules and the generator were written by the same person, so this shows the rules do what they were designed for, not how real statements behave. [Details](docs/evidence/reconciliation-benchmark.md)
 
+- Load (`make load`, 1 December 2026, a laptop): with 5,000 invoices the review queue takes 2 database queries instead of 401 and bank reconciliation 7 instead of 805; What is due answers in about 3.3 s with four callers at once, 14.7 s before. [All routes](docs/schema.md#load-run)
+
 Large files, one worker with two processes:
 
 | File | Pages | Time | Pages per minute | Peak worker memory |
@@ -233,7 +240,7 @@ make seed
 
 The default setup is the light one: Postgres, Redis, the API, one worker that reads every queue, and the web app. `docker compose --profile full up -d` adds a second worker for large scans; set `WORKER_CONCURRENCY=2` with it when Docker has 4 GB or more. If the images cannot be pulled, Compose builds them from source, which takes about 10 minutes.
 
-Open <http://localhost:3000>. API docs are at <http://localhost:8000/docs> (key `local-dev-key` in the `X-API-Key` header). Stop everything with `docker compose down`.
+Open <http://localhost:3000>. API docs are at <http://localhost:8000/docs> (key `local-dev-key` in the `X-API-Key` header, plus a session token from `/auth/login`). Stop everything with `docker compose down`.
 
 On first open the app shows a short welcome with one button, **Load the demo batch**, which reads the same files as `make seed`. It also says which extractor is reading the invoices.
 
@@ -248,11 +255,12 @@ On Windows without `make`, run the command after the colon in the Makefile, for 
 
 | Command | What it does |
 |---|---|
-| `make seed` | creates the two demo reviewers and uploads a demo batch: clean PDF, rotated scan, broken PDF, three invoices in one PDF, a wrong total, a ledger, purchase orders, a CSV and an invoice with new bank details |
+| `make seed` | creates the demo reviewers and loads a demo batch: clean PDF, rotated scan, broken PDF, three invoices in one PDF, a wrong total, a ledger, purchase orders, a CSV and an invoice with new bank details; then a payment run and a bank statement with one confirmed payment, one exception and one unknown debit |
 | `make test` | unit and integration tests |
 | `make eval` | builds the dataset, runs it through the API and writes EVALUATION.md |
 | `make bigpdf` | builds a 1,000-page digital PDF and a 100-page scan |
 | `make recon-bench` | the bank reconciliation benchmark: 1,000 payments with planted problems, results in `docs/evidence/` |
+| `make load` | 5,000 invoices in a separate database: times and query counts of the busiest routes |
 | `make lint` | ruff |
 
 ---
@@ -272,7 +280,9 @@ Copy `.env.example` to `.env`. The `.env` file is never committed.
 | `METRICS_TOKEN` | when set, `/metrics` needs `Authorization: Bearer <token>` |
 | `MAX_UPLOAD_MB`, `MAX_PAGES`, `MAX_SHEET_ROWS` | upload limits |
 | `AUTH_SECRET` | signs reviewer sessions; set a long random value outside local use |
-| `REQUIRE_LOGIN` | `true` by default; corrections, approvals and payment files need a signed-in reviewer |
+| `REQUIRE_LOGIN` | `true` by default: everything needs a signed-in reviewer. `false` is for scripts and the evaluation |
+| `TOKEN_HOURS` | how long a session lasts (default 12) |
+| `TZ` | the office's time zone, for due dates and "today" (default `Asia/Dhaka`) |
 | `APPROVAL_REMINDER_DAYS` | an invoice waiting longer than this gets a reminder note (default 3) |
 | `APPROVAL_LIMIT` | invoices at or above this total need an approver (default 10000) |
 | `SUPPLIER_MEMORY` | learn labels from corrections (default `true`) |
@@ -284,7 +294,7 @@ Copy `.env.example` to `.env`. The `.env` file is never committed.
 | `DEMO_USERS` | create the demo clerk and approver when nobody exists yet (default `true`) |
 | `DEMO_MODE` | the public demo: one-click clerk and approver with no password shown, uploads and admin changes off, a notice on every page, the inbox off, and a daily reset of all data (default `false`) |
 | `DEMO_UPLOADS`, `DEMO_RESET_HOURS` | allow uploads on the demo anyway; hours between resets (default 24) |
-| `APP_ENV` | `production` refuses to start with the local API key, session secret, database password or demo users |
+| `APP_ENV` | `production` refuses to start with the local API key, session secret, database password, demo users, the demo payer account, no metrics token or sign-in off |
 
 Health and monitoring: `/health` answers when the process is up, `/ready` when the database is at the newest migration and Redis answers, and `/metrics` serves Prometheus metrics (requests and latency by route, queue depth, payment states, review rate, model calls, tokens, cost and cache hits, grounding failures). `docker compose --profile observability up -d` adds Prometheus and Grafana with a dashboard and alert rules from `ops/`; targets are in [docs/slo.md](docs/slo.md).
 
@@ -292,7 +302,7 @@ Health and monitoring: `/health` answers when the process is up, `/ready` when t
 
 ## Tests
 
-- `make test` runs **373 tests** against a real PostgreSQL, with Celery tasks run inline
+- `make test` runs **397 tests** against a real PostgreSQL, with Celery tasks run inline
 - They cover file checks, OCR fallbacks, spreadsheet parsing, extraction and grounding, every validation rule at its tolerance, duplicates, reconciliation, the API, corrections and audit, reprocessing failed pages, recovery of stuck jobs and broken LLM answers
 - And the review side: sign-in and roles, the approval limit and four-eyes rule, supplier memory, changed bank details, ledger and invoice-list sheets, purchase order matching, and payment files checked against the pain.001 structure
 - And the product around it: Bangladeshi amounts, Bangla digits, BIN and Mushak 6.3 checks, supplier files, what is due, payment runs from plan to bank confirmation, the payment state machine and its hash-chained log, two requests at once, migration up and down with old data, Tally and CSV export that balances, notes with mentions, people and personal limits, the inbox folder and mailbox, and bulk approval under the same rules

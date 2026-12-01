@@ -256,3 +256,27 @@ Also `jobs`, `processing_events` (stage timeline per document and page), `failed
 ## Run record
 
 - `invoices.run_record` (JSONB, migration 0015): how the invoice was read, `provider`, `models`, `prompt_versions`, `prompt_hash` (a hash of every prompt text), `schema_version` (a hash of the answer schema), `calls`, `cached_calls`, `purposes`, `tokens_in`, `tokens_out`, `cost_usd`, `model_ms`, `total_ms`, `read_at`. Empty for spreadsheet rows and invoices read before 0015.
+
+## Who uploaded a statement
+
+- `bank_statements.uploaded_by_id` (migration 0016): the person, by id, so whoever made a bank file cannot confirm it with their own upload.
+- `ix_validation_results_related` (migration 0017): partial index on `validation_results.related_invoice_id`, read when an invoice is checked again or removed.
+
+## Load run
+
+`python -m eval.load --invoices 5000` on 1 December 2026, in its own database: 5000 invoices, 20 calls a route from 4 callers at once, one API process, x86_64, 8 CPUs in the container, Python 3.12.16. The laptop was doing other work, so read the times as rough and the query counts as exact. "Before" is the code that loaded rows one at a time.
+
+| Route | Queries before | Queries after | p50 ms before | p50 ms after | p95 ms before | p95 ms after |
+|---|---|---|---|---|---|---|
+| `/review-queue?limit=200` | 401 | 2 | 4630 | 588 | 6018 | 830 |
+| `/payables` | 16 | 11 | 14708 | 3346 | 15720 | 4107 |
+| `/metrics/summary` | 24 | 12 | 8363 | 1607 | 12063 | 2258 |
+| `/reports/ageing` | 13 | 4 | 7622 | 2219 | 8732 | 2979 |
+| `/suppliers` | 2 | 2 | 3121 | 811 | 4058 | 1548 |
+| `/reconciliation` | 805 | 7 | 10118 | 1057 | 11220 | 1893 |
+| `/payment-runs` | 117 | 3 | 2417 | 181 | 2711 | 262 |
+| `/search?q=widget` | 2 | 2 | 236 | 209 | 310 | 366 |
+| `/invoices?limit=100` | 101 | 2 | 1556 | 428 | 2120 | 778 |
+| `/documents` | 1 | 1 | 243 | 168 | 288 | 225 |
+
+What changed: lists read findings, documents and payments in one query each and leave evidence columns and the embedding behind; sums and counts read plain rows; What is due lists at most 500 invoices a group while its totals cover them all; and the new index took the lookup of findings that point at an invoice from 86.541 ms (sequential scan) to 0.057 ms. Plans are in `docs/evidence/load-before.json` and `load-after.json`.

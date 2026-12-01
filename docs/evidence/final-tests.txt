@@ -1,0 +1,7 @@
+1 December 2026, on the code of commit 9c68fae plus documents only
+ruff check app tests eval scripts: All checks passed!
+python -m eval.gate: eval gate passed
+pytest -q: 397 passed, 1 warning in 246.61s (Python 3.12, FastAPI 0.162.0, SQLAlchemy 2.1.8, pytest 9.2.0, PostgreSQL 16)
+web: tsc --noEmit clean, npm test 8 of 8, npm audit 0 vulnerabilities
+pip-audit -r backend/requirements.txt: No known vulnerabilities found
+browser walk (sign-in to sign-out, 18 steps): passed on a fresh clone and on the production compose in demo mode
