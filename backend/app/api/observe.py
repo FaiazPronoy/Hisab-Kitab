@@ -123,7 +123,7 @@ def _gauges() -> list[tuple[str, str, dict, float]]:
     try:
         import redis
         r = redis.Redis.from_url(get_settings().redis_url, socket_timeout=1)
-        for queue in ("celery", "ocr_heavy"):
+        for queue in ("ingest", "ocr", "extract", "index", "ocr_heavy"):
             g.append(("hk_queue_depth", "tasks waiting in a worker queue", {"queue": queue}, float(r.llen(queue))))
     except Exception:
         pass

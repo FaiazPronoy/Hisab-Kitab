@@ -5,7 +5,7 @@ import uuid
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy import case, func, select
@@ -18,7 +18,7 @@ from app.api.serialize import inv_detail, inv_summary
 from app.core.config import get_settings
 from app.db.models import Correction, ExtractedField, Invoice, User, ValidationResult
 from app.db.session import get_db
-from app.pipeline import approval
+from app.pipeline import approval, credit
 from app.pipeline import index as index_mod
 from app.pipeline import memory
 from app.pipeline.extract.normalize import ascii_digits, norm_invoice_number, norm_supplier
@@ -41,7 +41,7 @@ def _inv(db, invoice_id) -> Invoice:
 @router.get("/invoices")
 def list_invoices(status: str | None = None, supplier: str | None = None, currency: str | None = None,
                   date_from: date | None = None, date_to: date | None = None, min_total: Decimal | None = None,
-                  max_total: Decimal | None = None, document_id: uuid.UUID | None = None, limit: int = 100, offset: int = 0,
+                  max_total: Decimal | None = None, document_id: uuid.UUID | None = None, limit: int = Query(100, ge=1, le=500), offset: int = Query(0, ge=0),
                   db: Session = Depends(get_db)):
     q = select(Invoice).order_by(Invoice.created_at.desc())
     if status:
@@ -60,7 +60,7 @@ def list_invoices(status: str | None = None, supplier: str | None = None, curren
         q = q.where(Invoice.total <= max_total)
     if document_id:
         q = q.where(Invoice.document_id == document_id)
-    return [inv_summary(i) for i in db.scalars(q.offset(offset).limit(min(limit, 500))).all()]
+    return [inv_summary(i) for i in db.scalars(q.offset(offset).limit(limit)).all()]
 
 
 @router.get("/invoices/export")
@@ -174,6 +174,8 @@ def correct(invoice_id: uuid.UUID, body: PatchIn, db: Session = Depends(get_db),
         raise HTTPException(409, "This invoice was changed by someone else. Reload and try again.")
     if inv.payment_batch_id:
         raise HTTPException(409, "This invoice is already in a payment file and can no longer be changed.")
+    if credit.used(db, inv):
+        raise HTTPException(409, "This credit note was already taken off an invoice in a payment file and can no longer be changed.")
     by_name = {f.name: f for f in inv.fields}
     learned = []
     for c in body.corrections:
@@ -209,6 +211,8 @@ def correct(invoice_id: uuid.UUID, body: PatchIn, db: Session = Depends(get_db),
         db.add(Correction(invoice_id=inv.id, field=c.field, old_value=None if old is None else str(old),
                           new_value=None if new is None else str(new), reason=c.reason, corrected_by=actor.name,
                           corrected_by_id=actor.user_id))
+    # approvals were given for the values before this change, so every step starts again
+    approval.void(db, inv, actor.name, actor.user_id)
     if inv.status == "approved":
         inv.status = "needs_review"
         inv.approved_by = inv.approved_at = None
@@ -273,7 +277,11 @@ def approve_one(db, inv: Invoice, actor: Actor, version: int | None = None):
         if mine:
             raise HTTPException(403, "You changed the amounts or payee on this invoice, so someone else has to approve it.")
     # admin approval rules, on top of the fixed ones above: maybe a second person still has to approve
-    step = approval.record(db, inv, actor.name, actor.user_id, actor.role)
+    try:
+        step = approval.record(db, inv, actor.name, actor.user_id, actor.role)
+    except IntegrityError:  # two people gave the same step at the same moment
+        db.rollback()
+        raise HTTPException(409, "Someone else gave this approval a moment ago. Reload and look again.")
     if step["error"]:
         db.rollback()
         raise HTTPException(403, step["error"])
@@ -285,7 +293,7 @@ def approve_one(db, inv: Invoice, actor: Actor, version: int | None = None):
     inv.status = "approved"
     inv.approved_by, inv.approved_at = actor.name, func.now()
     db.add(Correction(invoice_id=inv.id, field="status", old_value=None, new_value="approved", reason="approved",
-                      corrected_by=actor.name))
+                      corrected_by=actor.name, corrected_by_id=actor.user_id))
     try:
         db.commit()
     except StaleDataError:
@@ -367,7 +375,7 @@ def _next_review(db, exclude=None):
 
 
 @router.get("/review-queue")
-def review_queue(limit: int = 100, db: Session = Depends(get_db)):
-    rows = db.execute(_review_query().limit(min(limit, 500))).all()
+def review_queue(limit: int = Query(100, ge=1, le=500), db: Session = Depends(get_db)):
+    rows = db.execute(_review_query().limit(limit)).all()
     return [{**inv_summary(i), "rank": r, "filename": i.document.filename} for i, r in rows]
 

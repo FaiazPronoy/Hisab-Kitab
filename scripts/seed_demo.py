@@ -1,21 +1,30 @@
-"""Uploads a small demo batch through the running API: a clean PDF, a
+"""Loads a small demo batch: a clean PDF, a
 rotated scan, a corrupted PDF, a multi-invoice PDF, a wrong total, a
 ledger workbook, purchase orders, a CSV register and two Bangladeshi VAT
 invoices. Then it signs in as the demo approver,
-approves two clean invoices so the payments screen has work, and sends one
-more invoice from a known supplier with new bank details."""
+approves two clean invoices, sends one more invoice from a known supplier with
+new bank details, and takes the approved ones through a payment run and a bank
+statement with one confirmed payment, one exception and one unknown debit."""
 import os
 import random
 import time
+from datetime import date
+from decimal import Decimal
 from pathlib import Path
 
-import httpx
 import openpyxl
 from faker import Faker
+from fastapi.testclient import TestClient
+from sqlalchemy import select
 
+from app.api.routers import system
+from app.core.auth import make_token
 from app.core.config import get_settings
+from app.db.models import User
+from app.db.session import SessionLocal
+from app.main import app
+from app.pipeline import inbox
 from eval import degrade, generator
-from scripts.create_user import ensure_user
 
 OUT = Path(os.environ.get("DEMO_DIR") or Path(get_settings().storage_dir) / "demo")
 
@@ -71,20 +80,19 @@ def demo_bangladesh():
     return out
 
 
-def main(client=None, api_key=None):
-    """client is any httpx-style client whose base URL ends in /api/v1. The
-    command line talks to the running API over HTTP; the app's own "Load the
-    demo" button passes a client that calls the app in the same process."""
-    ensure_user("nadia", "Nadia Rahman", "clerk", "demo-clerk")
-    ensure_user("farhan", "Farhan Hossain", "approver", "demo-approver", is_admin=True)
-    if client is None:
-        client = httpx.Client(base_url=os.environ.get("API_URL", "http://api:8000/api/v1"), timeout=300)
-    h = {"X-API-Key": api_key or os.environ.get("API_KEY", "local-dev-key")}
+def main():
+    """Calls the app in this process, for `make seed` and for the app's own "Load the demo" button."""
+    # no context manager: startup work belongs to the server, and it may be the one calling this
+    _load(TestClient(app, base_url="http://demo/api/v1"))
+
+
+def _load(client):
+    h = {"X-API-Key": get_settings().api_key}
+    boss, clerk = ({**h, "Authorization": f"Bearer {token}"} for token in demo_tokens())
     # rendered PDFs carry a timestamp, so a second upload would not be caught as a duplicate
-    loaded = {d["filename"] for d in client.get("/documents?limit=200", headers=h).json()["items"]}
+    loaded = {d["filename"] for d in client.get("/documents?limit=200", headers=boss).json()["items"]}
     if "three_invoices.pdf" in loaded:
         print("The demo data is already loaded; nothing to upload.")
-        print("demo users: nadia / demo-clerk (clerk), farhan / demo-approver (approver)")
         return
 
     OUT.mkdir(parents=True, exist_ok=True)
@@ -123,44 +131,87 @@ def main(client=None, api_key=None):
     files.append(csv)
     files += demo_bangladesh()
 
-    ids = send(client, h, files)
-    wait(client, h, ids)
+    ids = send(files)
+    wait(client, boss, ids)
 
-    tok = client.post("/auth/login", headers=h, json={"username": "farhan", "password": "demo-approver"}).json()["token"]
-    boss = {**h, "Authorization": f"Bearer {tok}"}
+    approved = []
     for name in ("inv0001.pdf", "inv0002.pdf"):
-        doc = next(d for d in client.get("/documents?limit=50", headers=h).json()["items"] if d["filename"] == name)
-        inv = client.get(f"/documents/{doc['id']}", headers=h).json()["invoices"][0]
+        doc = next(d for d in client.get("/documents?limit=50", headers=boss).json()["items"] if d["filename"] == name)
+        inv = client.get(f"/documents/{doc['id']}", headers=boss).json()["invoices"][0]
         if inv["status"] != "needs_review":
             client.post(f"/invoices/{inv['id']}/approve", headers=boss, json={})
+            approved.append(inv)
 
     # same supplier as inv0001, a new invoice number and a different IBAN
     again = {**invs[1], "invoice_number": invs[1]["invoice_number"] + "-B", "iban": generator.iban(rng)}
     p = OUT / "new_bank_details.pdf"
     generator.render(again, p)
-    wait(client, h, send(client, h, [p]))
-    print("demo users: nadia / demo-clerk (clerk), farhan / demo-approver (approver)")
+    wait(client, boss, send([p]))
+    demo_payments(client, boss, clerk, [i for i in approved if i["total"]])
 
 
-def send(client, h, files):
-    handles = [("files", (p.name, open(p, "rb"))) for p in files]
-    r = client.post("/documents", files=handles, headers=h)
-    for _, (_, fh) in handles:
-        fh.close()
-    for row in r.json():
-        print(f"{row['filename']:28} {row['status']:10} {row.get('error_code') or ''}")
-    return [row["document_id"] for row in r.json() if row.get("document_id")]
+def demo_tokens() -> list[str]:
+    """Sessions for the demo approver and the demo clerk, made here: no password is involved."""
+    if not (get_settings().demo_users or get_settings().demo_mode):
+        raise RuntimeError("The demo batch needs DEMO_USERS=true.")
+    system.ensure_demo_users()
+    with SessionLocal() as db:
+        users = {u.username: u for u in db.scalars(select(User).where(User.username.in_(("farhan", "nadia")), User.active.is_(True)))}
+        if len(users) < 2:
+            raise RuntimeError("The demo reviewers nadia and farhan are not set up on this installation.")
+        return [make_token(users[n].id, users[n].password_hash) for n in ("farhan", "nadia")]
+
+
+def demo_payments(client, boss, clerk, invoices):
+    """One payment run at the bank, and a bank statement that confirms its first
+    payment, is off by a fee on the second, and shows a debit nobody planned."""
+    if not invoices:
+        return
+    today = date.today()
+    run = client.post("/payment-runs", headers=boss, json={"planned_date": today.isoformat(), "name": "Demo run",
+                                                           "invoice_ids": [i["id"] for i in invoices]})
+    if run.status_code != 201:
+        print("no demo run:", run.text[:200])
+        return
+    rid = run.json()["id"]
+    for step, body in (("file", {"format": "pain001"}), ("sent", None)):
+        r = client.post(f"/payment-runs/{rid}/{step}", headers=boss, json=body)
+        if r.status_code != 200:
+            print("no demo payment:", r.text[:200])
+            return
+    items = client.get(f"/payment-runs/{rid}", headers=boss).json()["items"]
+    rows = ["Date,Description,Debit,Credit,Currency,Reference,Beneficiary"]
+    for k, it in enumerate(items):
+        amount = Decimal(it["amount"]) + (Decimal("15.00") if k else Decimal("0"))  # the second one carries a bank fee
+        rows.append(f'{today.isoformat()},Transfer {it["end_to_end_id"]},{amount},,{it["currency"]},{it["end_to_end_id"]},{it["creditor_name"]}')
+    rows.append(f"{today.isoformat()},Card terminal rent,1250.00,,BDT,TRM-8841,Example Terminals Ltd")
+    # the clerk uploads it: whoever made the bank file cannot confirm their own payments
+    r = client.post("/bank-statements", headers=clerk, files={"file": ("demo-statement.csv", "\n".join(rows).encode(), "text/csv")})
+    print("demo statement", r.status_code, r.json().get("reconciliation") if r.status_code == 201 else r.text[:200])
+
+
+def send(files) -> list[str]:
+    """Stores and queues each file the way the inbox does, so it works with public uploads off."""
+    ids = []
+    with SessionLocal() as db:
+        for p in files:
+            row = inbox.accept(db, p.name, p, "demo", None)
+            print(f"{row['filename']:28} {row['status']:10} {row.get('error_code') or ''}")
+            if row.get("document_id"):
+                ids.append(row["document_id"])
+    return ids
 
 
 def wait(client, h, ids, timeout=900):
     end = time.time() + timeout
+    left = ids
     while time.time() < end:
         left = [i for i in ids if client.get(f"/documents/{i}?detail=false", headers=h).json()["status"]
                 in ("queued", "processing", "finalizing")]
         if not left:
             return
         time.sleep(2)
-    print(f"still processing after {timeout}s: {len(left)} documents")
+    raise TimeoutError(f"still processing after {timeout}s: {len(left)} documents")
 
 
 if __name__ == "__main__":

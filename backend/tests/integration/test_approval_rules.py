@@ -54,13 +54,13 @@ def test_two_approvers_in_order_and_never_the_same_person_twice(client, H, users
         assert client.post("/api/v1/approval-rules", headers=clerk, json={"name": "x"}).status_code == 403
         first = client.post(f"/api/v1/invoices/{inv['id']}/approve", headers=boss, json={}).json()
         assert first["status"] == "waiting" and first["step"] == 1 and first["waiting_for"] == "Babita Second"
-        assert client.get(f"/api/v1/invoices/{inv['id']}", headers=H).json()["status"] != "approved"
+        assert client.get(f"/api/v1/invoices/{inv['id']}", headers=boss).json()["status"] != "approved"
         again = client.post(f"/api/v1/invoices/{inv['id']}/approve", headers=boss, json={})
         assert again.status_code == 403 and "Babita Second" in again.json()["detail"]
         assert client.post(f"/api/v1/invoices/{inv['id']}/approve", headers=clerk, json={}).status_code == 403
         done = client.post(f"/api/v1/invoices/{inv['id']}/approve", headers=other, json={}).json()
         assert done["status"] == "approved"
-        steps = client.get(f"/api/v1/invoices/{inv['id']}/approvals", headers=H).json()
+        steps = client.get(f"/api/v1/invoices/{inv['id']}/approvals", headers=boss).json()
         assert steps["rule"] == "Two Step test" and [s["given_by"] for s in steps["steps"]] == ["Bilal Boss", "Babita Second"]
     finally:
         _off(rule["id"])
@@ -82,7 +82,7 @@ def test_a_delegate_approves_on_behalf_of_someone_away(client, H, users_and_logi
         assert r.status_code == 201
         ok = client.post(f"/api/v1/invoices/{inv['id']}/approve", headers=clerk, json={}).json()
         assert ok["status"] == "approved"
-        steps = client.get(f"/api/v1/invoices/{inv['id']}/approvals", headers=H).json()["steps"]
+        steps = client.get(f"/api/v1/invoices/{inv['id']}/approvals", headers=boss).json()["steps"]
         assert steps[0]["given_by"] == "Clara Clerk" and steps[0]["on_behalf_of"] == "Babita Second"
     finally:
         _off(rule["id"])

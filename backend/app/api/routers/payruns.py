@@ -2,8 +2,8 @@
 
 /payables groups every unpaid invoice by when it is due. A payment run gathers
 approved invoices for one planned date; an approver makes its bank file with
-the same pain.001 or CSV code as /payments/batches, then marks it paid once the
-bank has sent the money."""
+the same pain.001 or CSV code as /payments/batches and marks it sent. Only the
+bank's own statement, or an approver with a written reason, makes it paid."""
 import uuid
 from collections import defaultdict
 from datetime import date, timedelta
@@ -12,7 +12,7 @@ from decimal import Decimal
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.api.deps import Actor, get_actor
 from app.api.routers.payments import build_batch
@@ -29,7 +29,7 @@ DUPLICATE_RULES = ("DUP_INVOICE", "DUP_CONFLICT", "DUP_SUSPECTED")
 
 
 def _invoice_rows(db):
-    return (select(Invoice).join(Document)
+    return (select(Invoice).join(Document).options(selectinload(Invoice.findings))
             .where((Document.role.is_(None) | (Document.role == "invoices")), Invoice.paid_at.is_(None)))
 
 
@@ -117,6 +117,7 @@ def payables(today: date | None = None, db: Session = Depends(get_db)):
     at_bank = awaiting_bank(db, invs)
     credits_on = credit.applied(db, [i.id for i in invs])
     due = {i.id: credit.amount_due(i, credits_on[i.id]) for i in invs if credits_on.get(i.id)}
+    taken_off = {c.id for notes in credits_on.values() for c in notes}
     out = {g: {"invoices": [], "totals": {}} for g in (*GROUPS, "credits", "awaiting_bank")}
     counted = defaultdict(list)
     for i in invs:
@@ -125,7 +126,7 @@ def payables(today: date | None = None, db: Session = Depends(get_db)):
         run = runs.get(i.payment_run_id)
         dup = dups.get(i.id)
         # a credit note set against an open invoice is counted through that invoice's amount due
-        if not dup and not (g == "credits" and i.applied_to_invoice_id):
+        if not dup and i.id not in taken_off:
             counted[g].append(i)
         out[g]["invoices"].append({**inv_summary(i), "due_date": str(due_on) if due_on else None,
                                    "days": (due_on - today).days if due_on else None,
@@ -159,17 +160,19 @@ def set_credit_target(credit_id: uuid.UUID, body: CreditIn, db: Session = Depend
     note = db.scalar(select(Invoice).where(Invoice.id == credit_id).with_for_update())
     if note is None or not credit.is_credit(note):
         raise HTTPException(422, "Only a credit note can be set against an invoice.")
+    if credit.used(db, note):
+        raise HTTPException(409, "This credit note was already taken off an invoice in a payment file.")
     if body.invoice_id is None:
         note.applied_to_invoice_id = None
     else:
         target = db.scalar(select(Invoice).where(Invoice.id == body.invoice_id).with_for_update())
         if target is None or not credit.can_take_credit(target):
             raise HTTPException(409, "That invoice is paid, in a bank file or not an invoice.")
-        if target.supplier_norm != note.supplier_norm or (note.currency and target.currency != note.currency):
+        if not note.supplier_norm or target.supplier_norm != note.supplier_norm or target.currency != note.currency:
             raise HTTPException(422, "A credit note can only be set against the same supplier's invoice in the same currency.")
         note.applied_to_invoice_id = target.id
     db.add(Correction(invoice_id=note.id, field="credit_target", old_value=None,
-                      new_value=str(body.invoice_id) if body.invoice_id else None, reason="credit note set by hand", corrected_by=actor.name))
+                      new_value=str(body.invoice_id) if body.invoice_id else None, reason="credit note set by hand", corrected_by=actor.name, corrected_by_id=actor.user_id))
     db.commit()
     return {"id": str(note.id), "applied_to_invoice_id": str(note.applied_to_invoice_id) if note.applied_to_invoice_id else None}
 
@@ -191,11 +194,23 @@ class FileIn(BaseModel):
     format: str = "pain001"
 
 
-def _run(db, run_id) -> PaymentRun:
-    r = db.get(PaymentRun, run_id)
+def _run(db, run_id, lock: bool = False) -> PaymentRun:
+    q = select(PaymentRun).where(PaymentRun.id == run_id)
+    r = db.scalar(q.with_for_update().execution_options(populate_existing=True) if lock else q)
     if not r:
         raise HTTPException(404, "Payment run not found.")
     return r
+
+
+def _run_totals(db, r: PaymentRun, invs) -> dict[str, str]:
+    """What the bank sends: the payments once the file is made, before that the invoices less their credit notes."""
+    if r.batch_id:
+        sums: dict[str, Decimal] = defaultdict(Decimal)
+        for p in db.scalars(select(PaymentItem).where(PaymentItem.run_id == r.id)):
+            sums[p.currency] += p.amount
+        return {c: f"{v:.2f}" for c, v in sorted(sums.items())}
+    on = credit.applied(db, [i.id for i in invs])
+    return _totals(invs, {i.id: credit.amount_due(i, on[i.id]) for i in invs if on.get(i.id)})
 
 
 def _run_out(db, r: PaymentRun, detail: bool = False) -> dict:
@@ -207,7 +222,7 @@ def _run_out(db, r: PaymentRun, detail: bool = False) -> dict:
     out = {"id": str(r.id), "name": r.name, "planned_date": str(r.planned_date), "status": r.status,
            "created_by": r.created_by, "created_at": r.created_at.isoformat() if r.created_at else None,
            "batch_id": str(r.batch_id) if r.batch_id else None, "paid_by": r.paid_by,
-           "paid_at": r.paid_at.isoformat() if r.paid_at else None, "invoice_count": len(invs), "totals": _totals(invs)}
+           "paid_at": r.paid_at.isoformat() if r.paid_at else None, "invoice_count": len(invs), "totals": _run_totals(db, r, invs)}
     if detail:
         out["invoices"] = [{**inv_summary(i), "due_date": str(i.due_date) if i.due_date else None,
                             "bank_account": i.bank_account} for i in invs]
@@ -246,6 +261,9 @@ def _attach(db, r: PaymentRun, ids: list[uuid.UUID], actor: Actor):
            if i.status != "approved" or i.paid_at or i.payment_batch_id or (i.payment_run_id and i.payment_run_id != r.id)]
     if bad:
         raise HTTPException(409, f"Only approved invoices that are not paid or planned elsewhere can join a run: {', '.join(bad)}.")
+    notes = [i.invoice_number or str(i.id)[:8] for i in invs if is_credit(i)]
+    if notes:
+        raise HTTPException(422, f"A credit note is set against an invoice, not paid: {', '.join(notes)}.")
     for i in invs:
         i.payment_run_id = r.id
         db.add(Correction(invoice_id=i.id, field="payment", new_value=r.name, reason="added to a payment run", corrected_by=actor.name))
@@ -277,7 +295,7 @@ def get_run(run_id: uuid.UUID, db: Session = Depends(get_db)):
 
 @router.patch("/payment-runs/{run_id}")
 def change_run(run_id: uuid.UUID, body: RunPatch, db: Session = Depends(get_db), actor: Actor = Depends(get_actor)):
-    r = _run(db, run_id)
+    r = _run(db, run_id, lock=True)
     if r.status != "draft":
         raise HTTPException(409, "The bank file for this run is made; it can no longer change.")
     if body.planned_date:
@@ -295,7 +313,7 @@ def change_run(run_id: uuid.UUID, body: RunPatch, db: Session = Depends(get_db),
 
 @router.delete("/payment-runs/{run_id}", status_code=204)
 def drop_run(run_id: uuid.UUID, db: Session = Depends(get_db), actor: Actor = Depends(get_actor)):
-    r = _run(db, run_id)
+    r = _run(db, run_id, lock=True)
     if r.status != "draft":
         raise HTTPException(409, "The bank file for this run is made; it cannot be dropped.")
     for i in db.scalars(select(Invoice).where(Invoice.payment_run_id == r.id)):

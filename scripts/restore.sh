@@ -9,6 +9,7 @@ DIR="${1:?usage: scripts/restore.sh <backup folder> [target database] [compose f
 TARGET="${2:-hisab_restore_check}"
 FILE="${3:-docker-compose.yml}"
 ENVF="${4:-}"
+case "$TARGET" in *[!A-Za-z0-9_]*) echo "the database name may hold letters, digits and _ only" >&2; exit 1 ;; esac
 DC="docker compose -f $FILE"
 [ -n "$ENVF" ] && DC="$DC --env-file $ENVF"
 

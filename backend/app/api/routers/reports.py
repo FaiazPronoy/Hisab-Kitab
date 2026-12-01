@@ -59,6 +59,9 @@ def ageing_in_bdt(data: dict, all_rates: list[fx.Rate], as_of: date) -> dict:
             missing.append(ccy)
             continue
         conv = {b: fx.to_bdt(Decimal(block["totals"][b]), r) for b in BUCKETS}
+        # rounding each bucket can leave a paisa over; the largest bucket takes it, so the buckets add up to the converted total
+        biggest = max(BUCKETS, key=lambda b: abs(conv[b]))
+        conv[biggest] += fx.to_bdt(Decimal(block["total"]), r) - sum(conv.values(), Decimal("0.00"))
         for b in BUCKETS:
             totals[b] += conv[b]
         per[ccy] = {"buckets": {b: f"{v:.2f}" for b, v in conv.items()}, "total": f"{sum(conv.values(), Decimal('0.00')):.2f}",

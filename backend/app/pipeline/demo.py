@@ -35,6 +35,13 @@ def reset(engine=None) -> bool:
             shutil.rmtree(child, ignore_errors=True) if child.is_dir() else child.unlink(missing_ok=True)
     from app.api.routers import system
     system.ensure_demo_users()
-    system._load_demo()
+    # the files are read right here: this task holds the only worker slot, so queued ones would never start
+    from app.workers.celery_app import celery
+    was = celery.conf.task_always_eager
+    celery.conf.task_always_eager = True
+    try:
+        system._load_demo()
+    finally:
+        celery.conf.task_always_eager = was
     log.info("public demo reset")
     return True

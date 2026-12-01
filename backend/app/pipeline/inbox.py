@@ -19,6 +19,8 @@ from datetime import date
 from email.utils import parseaddr
 from pathlib import Path
 
+from fastapi import HTTPException
+
 from app.core.config import get_settings
 from app.pipeline.ingest import EXT_KIND, IngestError, check_file, safe_filename
 from app.storage.service import storage
@@ -91,6 +93,9 @@ def scan_folder(db, root: str | None = None, now: float | None = None) -> dict:
             continue
         try:
             row = accept(db, p.name, p, "inbox", sender)
+        except HTTPException:  # the task queue is down: leave the file, the next scan tries again
+            log.warning("inbox file left for the next scan: the task queue is unavailable")
+            continue
         except Exception as e:  # one bad file must not stop the scan
             log.exception("inbox file failed")
             row = {"status": "rejected", "error_message": str(e)[:200]}
@@ -147,6 +152,12 @@ def fetch_mail(db, connect=None) -> dict:
                     tmp.write(data)
                 try:
                     row = accept(db, name, Path(tmp.name), "email", sender)
+                except HTTPException:
+                    raise  # the task queue is down: the mail stays unread and is fetched again
+                except Exception:  # one bad attachment must not stop the mailbox
+                    db.rollback()
+                    log.exception("mail attachment failed")
+                    row = {"status": "rejected"}
                 finally:
                     Path(tmp.name).unlink(missing_ok=True)
                 key = "rejected" if row["status"] == "rejected" else "duplicates" if row.get("duplicate_of") else "imported"

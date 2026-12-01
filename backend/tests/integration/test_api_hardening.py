@@ -61,7 +61,7 @@ def _make_sample_doc_and_invoice(db, seed=101):
 
 
 def test_h8_auth_header_and_query_rules(client, H):
-    """H8: strict ASCII X-API-Key header required, ?api_key= rejected except on browser routes."""
+    """H8: strict ASCII X-API-Key header required, ?api_key= never accepted, page images included."""
     from fastapi import HTTPException
     from app.api.deps import require_key
 
@@ -85,14 +85,14 @@ def test_h8_auth_header_and_query_rules(client, H):
     r = client.get("/api/v1/invoices", headers=H)
     assert r.status_code == 200
 
-    # 5. Query param allowed on browser routes (events and page image)
+    # 5. A key in a URL ends up in logs and history, so page images do not take it either
     with SessionLocal() as db:
         doc, _ = _make_sample_doc_and_invoice(db, seed=201)
         doc_id = str(doc.id)
 
-    # Browser image preview with query param succeeds auth (not 401)
     r_img = client.get(f"/api/v1/documents/{doc_id}/pages/1/image?api_key={get_settings().api_key}")
-    assert r_img.status_code != 401
+    assert r_img.status_code == 401
+    assert client.get(f"/api/v1/documents/{doc_id}/pages/1/image", headers=H).status_code != 401
 
 
 def test_h9_patch_invoice_validation(client, H):

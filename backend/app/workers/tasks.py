@@ -159,7 +159,7 @@ def remind(self):
         return {"reminders": n}
 
 
-@celery.task(bind=True, acks_late=True)
+@celery.task(bind=True, acks_late=True, soft_time_limit=1500, time_limit=1560)
 def demo_reset(self):
     """Wipes and reloads the public demo; does nothing unless DEMO_MODE is on."""
     from app.pipeline import demo

@@ -7,9 +7,12 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api.deps import uploads_on
 from app.api.serialize import inv_detail
+from app.core.config import get_settings
 from app.db.models import Document, Invoice, ReconciliationItem, ReconciliationRun
 from app.db.session import get_db
+from app.pipeline.ingest import IngestError
 from app.pipeline.reconcile.engine import compare_copies, match_ledger
 
 router = APIRouter(tags=["reconciliation"])
@@ -100,7 +103,6 @@ def compare(left: uuid.UUID, right: uuid.UUID, db: Session = Depends(get_db)):
 # ---------- a supplier's statement of account (reuses the statement parser and the ledger rules) ----------
 
 def _statement_rows(filename: str, data: bytes) -> list[list]:
-    from app.core.config import get_settings
     from app.pipeline import pdf as pdf_mod
     from app.pipeline import sheets
     from app.pipeline.reconcile import supplier as sup
@@ -109,7 +111,7 @@ def _statement_rows(filename: str, data: bytes) -> list[list]:
         raise HTTPException(422, f"The statement is larger than {s.max_upload_mb} MB.")
     name = filename.lower()
     with tempfile.TemporaryDirectory() as d:
-        p = Path(d) / Path(name).name
+        p = Path(d) / ("statement" + Path(name).suffix)
         p.write_bytes(data)
         if name.endswith(".csv"):
             return sheets.read_csv(data, s.max_sheet_rows)[0].rows
@@ -127,15 +129,18 @@ def _statement_rows(filename: str, data: bytes) -> list[list]:
     raise HTTPException(422, "Upload a CSV, an XLSX or a digital PDF statement.")
 
 
-@router.post("/suppliers/{key}/statement", status_code=201)
-async def supplier_statement(key: str, file: UploadFile = File(...), db: Session = Depends(get_db)):
+@router.post("/suppliers/{key}/statement", status_code=201, dependencies=[Depends(uploads_on)])
+def supplier_statement(key: str, file: UploadFile = File(...), db: Session = Depends(get_db)):
     """Matches a supplier's statement of account against our invoices, credit
     notes and confirmed payments for that supplier, and lists what is missing on
     either side."""
     from app.db.models import PaymentItem
     from app.pipeline.reconcile import statements
     from app.pipeline.reconcile import supplier as sup
-    rows = _statement_rows(file.filename or "statement", await file.read())
+    try:
+        rows = _statement_rows(file.filename or "statement", file.file.read(get_settings().max_upload_mb * 1024 * 1024 + 1))
+    except IngestError as e:
+        raise HTTPException(422, e.message)
     invs = db.scalars(select(Invoice).join(Document).where(Invoice.supplier_norm == key,
                                                            Document.role.is_(None) | (Document.role == "invoices"))).all()
     if not invs:

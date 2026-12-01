@@ -25,7 +25,7 @@ def test_every_kind_of_event_is_in_the_audit_export(client, H, tmp_path):
                  "corrections": [{"field": "customer_name", "value": "Audit Customer Ltd", "reason": "typo"}]})
     client.post(f"/api/v1/invoices/{inv['id']}/notes", headers=H, json={"body": "=HYPERLINK(\"x\") checked with the supplier"})
     assert client.post(f"/api/v1/invoices/{inv['id']}/approve", headers=H, json={}).status_code == 200
-    run = client.post("/api/v1/payment-runs", headers=H, json={"planned_date": "2026-12-20", "invoice_ids": [inv["id"]]}).json()
+    run = client.post("/api/v1/payment-runs", headers=H, json={"planned_date": "2099-12-20", "invoice_ids": [inv["id"]]}).json()
     client.post(f"/api/v1/payment-runs/{run['id']}/file", headers=H, json={"format": "pain001"})
 
     got = rows(client, H, invoice_id=inv["id"])

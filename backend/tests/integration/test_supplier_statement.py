@@ -24,7 +24,7 @@ def _books(client, H, tmp_path, seed, supplier):
     c = _approved(client, H, tmp_path, seed + 2, supplier_name=supplier, currency="GBP")
     p, _ = pdf(tmp_path, seed + 3, layout="credit_note", supplier_name=supplier, currency="GBP")
     cn = invoice(client, H, up(client, H, p)["document_id"])
-    run = client.post("/api/v1/payment-runs", headers=H, json={"planned_date": "2026-12-01", "invoice_ids": [a["id"]]}).json()
+    run = client.post("/api/v1/payment-runs", headers=H, json={"planned_date": "2099-12-01", "invoice_ids": [a["id"]]}).json()
     client.post(f"/api/v1/payment-runs/{run['id']}/file", headers=H, json={"format": "pain001"})
     client.post(f"/api/v1/payment-runs/{run['id']}/sent", headers=H)
     item = client.get(f"/api/v1/payment-runs/{run['id']}", headers=H).json()["items"][0]

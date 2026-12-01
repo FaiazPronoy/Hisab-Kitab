@@ -43,7 +43,8 @@ def read_file(filename: str, data: bytes, profile: BankProfile | None) -> tuple[
     raise statements.StatementError("Upload a camt.053 XML, a CSV or an XLSX statement.")
 
 
-def import_statement(db, filename: str, data: bytes, profile: BankProfile | None, actor_name: str) -> BankStatement:
+def import_statement(db, filename: str, data: bytes, profile: BankProfile | None, actor_name: str,
+                     actor_id: int | None = None) -> BankStatement:
     fmt, parsed = read_file(filename, data, profile)
     if not parsed.lines:
         raise statements.StatementError("The statement has no booked lines.")
@@ -55,7 +56,7 @@ def import_statement(db, filename: str, data: bytes, profile: BankProfile | None
                          opening_balance=parsed.opening, closing_balance=parsed.closing, opening_date=parsed.opening_date,
                          closing_date=parsed.closing_date, balance_ok=check["ok"],
                          balance_difference=Decimal(check["difference"]) if check["difference"] else None,
-                         lines_in_file=len(parsed.lines), uploaded_by=actor_name)
+                         lines_in_file=len(parsed.lines), uploaded_by=actor_name, uploaded_by_id=actor_id)
     db.add(stmt)
     db.flush()
     added = 0
@@ -115,7 +116,19 @@ def reconcile(db) -> dict:
     by_id = {ln.id: ln for ln in lines}
     counts: dict[str, int] = {}
     now = datetime.now(timezone.utc)
-    for d in bank.match([_as_bank_line(ln) for ln in lines], _pays(db), rules()):
+    statements_by_id = {s.id: s for s in db.scalars(select(BankStatement).where(BankStatement.id.in_({ln.statement_id for ln in lines})))}
+
+    def hold(line: bank.BankLine, d: bank.Decision) -> str | None:
+        stmt = statements_by_id[by_id[line.id].statement_id]
+        if stmt.balance_ok is False:
+            return "The statement's balances do not add up, so a person has to look."
+        # with sign-in off (scripts, the evaluation) there are no people to keep apart
+        signed_in = stmt.uploaded_by_id is not None or stmt.uploaded_by != "api"
+        if signed_in and any(made_the_file(db.get(PaymentItem, i), stmt.uploaded_by or "", stmt.uploaded_by_id) for i in d.item_ids):
+            return "Whoever uploaded this statement also made the bank file, so another approver has to accept it."
+        return None
+
+    for d in bank.match([_as_bank_line(ln) for ln in lines], _pays(db), rules(), hold):
         ln = by_id[d.line_id]
         payload = {"line_id": ln.id, "tier": d.tier or "", "statement_id": ln.statement_id}
         status = {"confirm": "confirmed", "suggest": "suggested", "exception": "exception", "unmatched": "unmatched",

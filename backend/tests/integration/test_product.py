@@ -175,17 +175,17 @@ def test_payment_run_makes_one_bank_file_then_waits_for_the_bank(client, H, tmp_
     rng = random.Random(81)
     invs = [_approved(client, H, tmp_path, 810 + k, iban=generator.iban(rng), currency="EUR") for k in range(2)]
     ids = [i["id"] for i in invs]
-    run = client.post("/api/v1/payment-runs", headers=H, json={"planned_date": "2026-12-01", "invoice_ids": ids}).json()
-    assert run["status"] == "draft" and run["invoice_count"] == 2 and run["name"] == "Payment run 2026-12-01"
+    run = client.post("/api/v1/payment-runs", headers=H, json={"planned_date": "2099-12-01", "invoice_ids": ids}).json()
+    assert run["status"] == "draft" and run["invoice_count"] == 2 and run["name"] == "Payment run 2099-12-01"
     # an invoice can sit in one open run only
-    again = client.post("/api/v1/payment-runs", headers=H, json={"planned_date": "2026-12-02", "invoice_ids": ids[:1]})
+    again = client.post("/api/v1/payment-runs", headers=H, json={"planned_date": "2099-12-02", "invoice_ids": ids[:1]})
     assert again.status_code == 409
     # sending needs the bank file first
     assert client.post(f"/api/v1/payment-runs/{run['id']}/sent", headers=H).status_code == 409
     made = client.post(f"/api/v1/payment-runs/{run['id']}/file", headers=H, json={"format": "pain001"}).json()
-    assert made["status"] == "file_made" and made["file"]["filename"].startswith("payments-2026-12-01")
+    assert made["status"] == "file_made" and made["file"]["filename"].startswith("payments-2099-12-01")
     xml = client.get(f"/api/v1/payments/batches/{made['file']['id']}/file", headers=H).text
-    assert xml.count("<CdtTrfTxInf>") == 2 and "<Dt>2026-12-01</Dt>" in xml
+    assert xml.count("<CdtTrfTxInf>") == 2 and "<Dt>2099-12-01</Dt>" in xml
     # a run with its file cannot change
     assert client.patch(f"/api/v1/payment-runs/{run['id']}", headers=H, json={"remove": ids[:1]}).status_code == 409
     sent = client.post(f"/api/v1/payment-runs/{run['id']}/sent", headers=H).json()
@@ -203,10 +203,10 @@ def test_only_approved_invoices_join_a_run_and_drafts_can_be_dropped(client, H, 
     p, _ = pdf(tmp_path, 830, printed_total="1.00")
     waiting = invoice(client, H, up(client, H, p)["document_id"])
     assert waiting["status"] == "needs_review"
-    r = client.post("/api/v1/payment-runs", headers=H, json={"planned_date": "2026-12-05", "invoice_ids": [waiting["id"]]})
+    r = client.post("/api/v1/payment-runs", headers=H, json={"planned_date": "2099-12-05", "invoice_ids": [waiting["id"]]})
     assert r.status_code == 409
     ok = _approved(client, H, tmp_path, 831)
-    run = client.post("/api/v1/payment-runs", headers=H, json={"planned_date": "2026-12-05", "invoice_ids": [ok["id"]]}).json()
+    run = client.post("/api/v1/payment-runs", headers=H, json={"planned_date": "2099-12-05", "invoice_ids": [ok["id"]]}).json()
     assert client.delete(f"/api/v1/payment-runs/{run['id']}", headers=H).status_code == 204
     assert client.get(f"/api/v1/invoices/{ok['id']}", headers=H).json()["payment_run_id"] is None
 
@@ -214,7 +214,7 @@ def test_only_approved_invoices_join_a_run_and_drafts_can_be_dropped(client, H, 
 def test_a_clerk_cannot_make_the_bank_file(client, H, users_and_login, tmp_path):
     clerk, boss = users_and_login
     ok = _approved(client, boss, tmp_path, 840)
-    run = client.post("/api/v1/payment-runs", headers=clerk, json={"planned_date": "2026-12-06", "invoice_ids": [ok["id"]]}).json()
+    run = client.post("/api/v1/payment-runs", headers=clerk, json={"planned_date": "2099-12-06", "invoice_ids": [ok["id"]]}).json()
     assert run["created_by"] == "Clara Clerk"
     assert client.post(f"/api/v1/payment-runs/{run['id']}/file", headers=clerk, json={"format": "csv"}).status_code == 403
 

@@ -10,8 +10,9 @@ A payment item is one invoice in one bank file. It moves like this:
 Anything else is refused. Every move locks the item's row, writes one event
 to payment_events in the same transaction, and keeps the invoice in step:
 paid_at is set only when the bank confirms, and cleared again if the money
-comes back. The events form a SHA-256 hash chain, so a changed or deleted
-row is found by verify_chain()."""
+comes back. The events form a SHA-256 hash chain, so a changed or removed
+row is found by verify_chain(), which also checks that every payment stands
+where its last event left it, so events cut off the end are found too."""
 import hashlib
 import json
 import uuid
@@ -88,6 +89,7 @@ def verify_chain(db) -> dict:
     if something was changed or removed, the first event where the chain breaks."""
     prev = GENESIS
     n = 0
+    last: dict = {}
     for e in db.scalars(select(PaymentEvent).order_by(PaymentEvent.id)).yield_per(500):
         n += 1
         if e.prev_hash != prev:
@@ -95,6 +97,12 @@ def verify_chain(db) -> dict:
         if event_hash(e) != e.event_hash:
             return {"ok": False, "checked": n, "broken_at": e.id, "why": "the event was changed after it was written"}
         prev = e.event_hash
+        last[e.payment_item_id] = e.to_state
+    # an event cut off the end leaves the links intact, so each payment must also stand where its last event left it
+    for item_id, status in db.execute(select(PaymentItem.id, PaymentItem.status).order_by(PaymentItem.created_at, PaymentItem.id)):
+        if last.get(item_id) != status:
+            return {"ok": False, "checked": n, "broken_at": None,
+                    "why": f"payment {item_id} is {status} but its history ends at {last.get(item_id) or 'nothing'}"}
     return {"ok": True, "checked": n, "broken_at": None, "why": None}
 
 

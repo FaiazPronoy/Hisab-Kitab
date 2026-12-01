@@ -1,10 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import Actor, get_actor
-from app.core.auth import check_password, make_token
+from app.api.deps import Actor, get_actor, not_in_demo
+from app.core.auth import check_password, hash_password, make_token
 from app.core.config import get_settings
 from app.core.ratelimit import limiter
 from app.db.models import User
@@ -14,8 +14,8 @@ router = APIRouter(tags=["auth"])
 
 
 class LoginIn(BaseModel):
-    username: str
-    password: str
+    username: str = Field(max_length=50)
+    password: str = Field(max_length=200)
 
 
 @router.post("/auth/login")
@@ -27,7 +27,7 @@ def login(request: Request, body: LoginIn, db: Session = Depends(get_db)):
         raise HTTPException(401, "Wrong username or password.")
     if not u.active:
         raise HTTPException(401, "This account is disabled. Ask an admin.")
-    return {"token": make_token(u.id),
+    return {"token": make_token(u.id, u.password_hash),
             "user": {"username": u.username, "name": u.name, "role": u.role, "is_admin": bool(u.is_admin)},
             "approval_limit": limit_for(u.role, u.approval_limit)}
 
@@ -48,7 +48,7 @@ def demo_login(request: Request, body: DemoIn, db: Session = Depends(get_db)):
     u = db.scalar(select(User).where(User.username == username)) if username else None
     if u is None or not u.active:
         raise HTTPException(404, "That demo reviewer is not set up.")
-    return {"token": make_token(u.id),
+    return {"token": make_token(u.id, u.password_hash),
             "user": {"username": u.username, "name": u.name, "role": u.role, "is_admin": bool(u.is_admin)},
             "approval_limit": limit_for(u.role, u.approval_limit)}
 
@@ -59,6 +59,25 @@ def limit_for(role: str, own) -> float | None:
     if own is not None:
         return float(own)
     return get_settings().approval_limit if role != "approver" else None
+
+
+class PasswordIn(BaseModel):
+    current: str = Field(max_length=200)
+    new: str = Field(min_length=8, max_length=200)
+
+
+@router.post("/auth/password", dependencies=[Depends(not_in_demo)])
+@limiter.limit(lambda: get_settings().login_rate_limit)
+def change_password(request: Request, body: PasswordIn, db: Session = Depends(get_db), actor: Actor = Depends(get_actor)):
+    """Changes the signed-in person's own password. Their other sessions end; this one gets a new token."""
+    u = db.get(User, actor.user_id) if actor.user_id is not None else None
+    if u is None:
+        raise HTTPException(404, "This session has no account.")
+    if not check_password(body.current, u.password_hash):
+        raise HTTPException(403, "The current password is wrong.")
+    u.password_hash = hash_password(body.new)
+    db.commit()
+    return {"token": make_token(u.id, u.password_hash)}
 
 
 @router.get("/auth/me")

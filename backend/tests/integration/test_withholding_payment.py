@@ -30,7 +30,7 @@ def test_vds_and_tds_are_withheld_and_posted(client, H, tmp_path):
     tds = (base * Decimal("0.075")).quantize(Decimal("0.01"))
     net = total - vds - tds
 
-    run = client.post("/api/v1/payment-runs", headers=H, json={"planned_date": "2026-12-15", "invoice_ids": [inv["id"]]}).json()
+    run = client.post("/api/v1/payment-runs", headers=H, json={"planned_date": "2099-12-15", "invoice_ids": [inv["id"]]}).json()
     made = client.post(f"/api/v1/payment-runs/{run['id']}/file", headers=H, json={"format": "pain001"}).json()
     xml = ET.fromstring(client.get(f"/api/v1/payments/batches/{made['file']['id']}/file", headers=H).text)
     assert Decimal(xml.find(".//p:CdtTrfTxInf/p:Amt/p:InstdAmt", NS).text) == net
@@ -58,7 +58,7 @@ def test_a_foreign_currency_payment_is_not_withheld(client, H, tmp_path):
     rng = random.Random(1710)
     inv = _approved(client, H, tmp_path, 1710, supplier_name="Withholding Euro GmbH", currency="EUR", iban=generator.iban(rng))
     client.put(f"/api/v1/suppliers/{inv['supplier_key']}/withholding", headers=H, json={"vds_code": "S032_consultancy", "tds_code": "other_service"})
-    run = client.post("/api/v1/payment-runs", headers=H, json={"planned_date": "2026-12-16", "invoice_ids": [inv["id"]]}).json()
+    run = client.post("/api/v1/payment-runs", headers=H, json={"planned_date": "2099-12-16", "invoice_ids": [inv["id"]]}).json()
     client.post(f"/api/v1/payment-runs/{run['id']}/file", headers=H, json={"format": "pain001"})
     item = client.get(f"/api/v1/payment-runs/{run['id']}", headers=H).json()["items"][0]
     assert item["vds"] is None and Decimal(item["amount"]) == Decimal(inv["total"])

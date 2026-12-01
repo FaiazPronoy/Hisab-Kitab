@@ -48,23 +48,29 @@ def _sign(body: str) -> str:
     return hmac.new(_secret(), body.encode(), hashlib.sha256).hexdigest()
 
 
-def make_token(user_id: int, now: float | None = None) -> str:
+def password_stamp(password_hash: str) -> str:
+    """Part of every session: a new password ends the sessions made with the old one."""
+    return hmac.new(_secret(), password_hash.encode(), hashlib.sha256).hexdigest()[:16]
+
+
+def make_token(user_id: int, password_hash: str, now: float | None = None) -> str:
     exp = int((now or time.time()) + get_settings().token_hours * 3600)
-    body = base64.urlsafe_b64encode(json.dumps({"uid": user_id, "exp": exp}).encode()).decode()
+    body = base64.urlsafe_b64encode(json.dumps({"uid": user_id, "exp": exp, "pw": password_stamp(password_hash)}).encode()).decode()
     return f"{body}.{_sign(body)}"
 
 
-def read_token(token: str) -> int | None:
+def read_token(token: str) -> tuple[int | None, str | None]:
+    """(user id, password stamp), or (None, None) for a token that is not ours or has expired."""
     try:
         body, sig = token.rsplit(".", 1)
     except ValueError:
-        return None
-    if not hmac.compare_digest(sig, _sign(body)):
-        return None
+        return None, None
+    if not hmac.compare_digest(sig.encode(), _sign(body).encode()):
+        return None, None
     try:
         data = json.loads(base64.urlsafe_b64decode(body.encode()))
     except ValueError:
-        return None
+        return None, None
     if data.get("exp", 0) < time.time():
-        return None
-    return data.get("uid")
+        return None, None
+    return data.get("uid"), data.get("pw")

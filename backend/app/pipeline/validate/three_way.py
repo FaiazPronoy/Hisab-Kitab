@@ -4,9 +4,13 @@ goods actually received.
   PO_PRICE     an invoice line's unit price is above the price on the PO line
   GRN_SHORT    more has been billed for an item, over every invoice citing
                this PO, than the goods received notes say arrived
-  GRN_MISSING  the team records receipts, but none exists for this PO
+  GRN_MISSING  no receipt exists for this PO; a service order needs one too,
+               entered by whoever saw the work done
 
-Invoice lines are paired with PO lines by description and quantity using
+A credit note takes its quantities off what was billed; a suspected copy is
+not counted again.
+
+Invoice lines are paired with PO lines by description using
 the Hungarian algorithm (one PO line for one invoice line), so two similar
 invoice lines cannot both claim the same ordered item. Received goods are
 counted per PO line the same way. Nothing is flagged when the team has not
@@ -20,7 +24,8 @@ from scipy.optimize import linear_sum_assignment
 from sqlalchemy import func, select
 
 from app.core.config import validation_config
-from app.db.models import Document, GoodsReceipt, GoodsReceiptLine, Invoice, LineItem, PurchaseOrderLine
+from app.db.models import Document, GoodsReceipt, GoodsReceiptLine, Invoice, LineItem, PurchaseOrderLine, ValidationResult
+from app.pipeline.credit import is_credit
 from app.pipeline.validate.po import norm_po
 from app.pipeline.validate.rules import F
 
@@ -68,12 +73,15 @@ def view(db, inv: Invoice) -> dict | None:
     # every invoice citing this PO, so billed quantities add up across invoices
     others = db.scalars(select(Invoice).join(Document).where(
         Invoice.id != inv.id, Invoice.po_number.is_not(None), Document.role.is_(None) | (Document.role == "invoices"))).all()
-    others = [o for o in others if norm_po(o.po_number) == key]
+    copies = set(db.scalars(select(ValidationResult.invoice_id).where(
+        ValidationResult.rule_code.in_(("DUP_INVOICE", "DUP_CONFLICT", "DUP_SUSPECTED")), ValidationResult.related_invoice_id == inv.id)))
+    others = [o for o in others if norm_po(o.po_number) == key and o.id not in copies]
     billed = [Decimal("0")] * len(po_lines)
     for o in [inv, *others]:
+        sign = -1 if is_credit(o) else 1  # goods credited were not billed in the end
         items = list(db.scalars(select(LineItem).where(LineItem.invoice_id == o.id).order_by(LineItem.idx)))
         for i, j in pair([x.description or "" for x in items], [p.description for p in po_lines], cfg["description_min"]).items():
-            billed[j] += items[i].quantity or Decimal("0")
+            billed[j] += sign * abs(items[i].quantity or Decimal("0"))
     mine = list(inv.line_items)
     matched = pair([x.description or "" for x in mine], [p.description for p in po_lines], cfg["description_min"])
     rows = []
@@ -96,7 +104,7 @@ def find(db, inv: Invoice) -> list[dict]:
         return []
     cfg = validation_config()["three_way"]
     out = []
-    if not v["receipts"]:
+    if not v["receipts"] and not is_credit(inv):  # a credit note brings no goods
         out.append(F("GRN_MISSING", "error", "po_number", "No goods received note exists for this purchase order, so nothing shows the goods arrived.",
                      actual=inv.po_number))
     price_pct, price_abs, qty_abs = (Decimal(str(cfg[k])) for k in ("price_pct", "price_abs", "qty_abs"))

@@ -29,17 +29,30 @@ def test_a_credit_note_names_its_invoice_and_the_bank_pays_the_net(client, H, tm
     assert note["applied_to_invoice_id"] == bill["id"]
     assert "CREDIT_APPLIED" in {f["rule_code"] for f in note["findings_list"]}
 
+    # nothing is taken off, and the bank file waits, until a person has approved the credit note
+    before = rows(client.get("/api/v1/payables?today=2026-12-01", headers=H).json())[bill["id"]]
+    assert before["amount_due"] is None
+    held = client.post("/api/v1/payments/batches", headers=H, json={"invoice_ids": [bill["id"]]})
+    assert held.status_code == 422 and "credit note" in held.json()["detail"]
+    assert client.post(f"/api/v1/invoices/{note['id']}/approve", headers=H, json={}).status_code == 200
+
     net = Decimal(bill["total"]) - abs(Decimal(note["total"]))
     due = client.get("/api/v1/payables?today=2026-12-01", headers=H).json()
     row = rows(due)[bill["id"]]
     assert Decimal(row["amount_due"]) == net and row["credits_applied"][0]["id"] == note["id"]
 
-    run = client.post("/api/v1/payment-runs", headers=H, json={"planned_date": "2026-12-15", "invoice_ids": [bill["id"]]}).json()
+    run = client.post("/api/v1/payment-runs", headers=H, json={"planned_date": "2099-12-15", "invoice_ids": [bill["id"]]}).json()
     made = client.post(f"/api/v1/payment-runs/{run['id']}/file", headers=H, json={"format": "pain001"}).json()
     xml = ET.fromstring(client.get(f"/api/v1/payments/batches/{made['file']['id']}/file", headers=H).text)
     assert Decimal(xml.find(".//p:CdtTrfTxInf/p:Amt/p:InstdAmt", NS).text) == net
     item = client.get(f"/api/v1/payment-runs/{run['id']}", headers=H).json()["items"][0]
     assert Decimal(item["amount"]) == net
+
+    # in a bank file the credit is spent: it can be neither moved nor changed
+    assert client.post(f"/api/v1/invoices/{note['id']}/credit-target", headers=H, json={"invoice_id": None}).status_code == 409
+    fresh = client.get(f"/api/v1/invoices/{note['id']}", headers=H).json()
+    assert client.patch(f"/api/v1/invoices/{note['id']}", headers=H, json={
+        "version": fresh["version"], "corrections": [{"field": "total", "value": "1"}]}).status_code == 409
 
     # once the invoice is paid, its credit is used up and leaves the ageing
     client.post(f"/api/v1/payment-runs/{run['id']}/sent", headers=H)

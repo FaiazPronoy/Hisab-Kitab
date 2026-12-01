@@ -57,7 +57,8 @@ def token(client, H, user, pw):
 def test_login_rejects_bad_password_and_changes_need_a_session(client, H, users, login_on, tmp_path):
     assert client.post("/api/v1/auth/login", headers=H, json={"username": "clerk1", "password": "nope"}).status_code == 401
     p, _ = pdf(tmp_path, 41)
-    inv = invoice(client, H, up(client, H, p)["document_id"])
+    me = token(client, H, "clerk1", "pw-clerk")
+    inv = invoice(client, me, up(client, me, p)["document_id"])
     r = client.post(f"/api/v1/invoices/{inv['id']}/approve", headers=H, json={})
     assert r.status_code == 401
     bad = {**H, "Authorization": "Bearer forged.token"}
@@ -69,8 +70,8 @@ def test_large_invoice_needs_an_approver_who_did_not_change_it(client, H, users,
     get_settings().approval_limit = 10
     try:
         p, truth = pdf(tmp_path, 42)
-        inv = invoice(client, H, up(client, H, p)["document_id"])
         clerk = token(client, H, "clerk1", "pw-clerk")
+        inv = invoice(client, clerk, up(client, clerk, p)["document_id"])
         assert client.post(f"/api/v1/invoices/{inv['id']}/approve", headers=clerk, json={}).status_code == 403
         boss = token(client, H, "boss1", "pw-boss")
         r = client.patch(f"/api/v1/invoices/{inv['id']}", headers=boss, json={
@@ -80,7 +81,7 @@ def test_large_invoice_needs_an_approver_who_did_not_change_it(client, H, users,
         other = token(client, H, "boss2", "pw-boss2")
         r = client.post(f"/api/v1/invoices/{inv['id']}/approve", headers=other, json={})
         assert r.status_code == 200 and r.json()["approved_by"] == "Rumana Boss"
-        hist = client.get(f"/api/v1/invoices/{inv['id']}", headers=H).json()["corrections"]
+        hist = client.get(f"/api/v1/invoices/{inv['id']}", headers=boss).json()["corrections"]
         assert {"Bilal Boss", "Rumana Boss"} <= {c["corrected_by"] for c in hist}
     finally:
         get_settings().approval_limit = 10000
@@ -207,14 +208,14 @@ def test_compare_shows_differences_between_two_invoices(client, H, tmp_path):
 
 def test_new_bank_details_need_an_approver(client, H, users, login_on, tmp_path):
     rng = random.Random(11)
+    boss = token(client, H, "boss1", "pw-boss")
     name, iban = "Careful Payee Ltd", generator.iban(rng)
     for k in range(2):
         p, _ = pdf(tmp_path, 90 + k, supplier_name=name, iban=iban)
-        inv = invoice(client, H, up(client, H, p)["document_id"])
-        boss = token(client, H, "boss1", "pw-boss")
+        inv = invoice(client, boss, up(client, boss, p)["document_id"])
         client.post(f"/api/v1/invoices/{inv['id']}/approve", headers=boss, json={})
     p, _ = pdf(tmp_path, 92, supplier_name=name, iban=generator.iban(rng))
-    inv = invoice(client, H, up(client, H, p)["document_id"])
+    inv = invoice(client, boss, up(client, boss, p)["document_id"])
     assert "BANK_CHANGED" in {x["rule_code"] for x in inv["findings_list"]}
     clerk = token(client, H, "clerk1", "pw-clerk")
     r = client.post(f"/api/v1/invoices/{inv['id']}/approve", headers=clerk, json={})

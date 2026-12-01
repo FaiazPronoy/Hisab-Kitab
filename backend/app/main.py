@@ -8,7 +8,7 @@ from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 from sqlalchemy import text
 
-from app.api.deps import require_key
+from app.api.deps import get_actor, require_key
 from app.api import observe
 from app.api.routers import auth as auth_router
 from app.api.routers import (
@@ -31,6 +31,8 @@ if s.app_env == "production" and s.production_problems():
 async def lifespan(_app):
     try:
         system.ensure_demo_users()
+        if s.demo_mode:
+            system.start_demo()  # a new public demo shows its samples at once; loading twice adds nothing
     except Exception:  # a database that is not ready yet must not stop the API from starting
         logging.getLogger(__name__).exception("could not create the demo reviewers")
     yield
@@ -62,11 +64,13 @@ async def security_headers(request, call_next):
     return r
 
 
-auth = [Depends(require_key)]
-for r in (auth_router.router, invoices.router, search.router, reconcile.router, metrics.router, payments.router,
-          system.router, suppliers.router, payruns.router, payment_items.router, bank.router, reports.router, procurement.router, exports.router, notes.router, users.router, ask.router):
-    app.include_router(r, prefix="/api/v1", dependencies=auth)
-app.include_router(documents.router, prefix="/api/v1")
+# the web server needs the API key for everything; sign-in and the status the sign-in page shows need nothing more
+for r in (auth_router.router, system.router):
+    app.include_router(r, prefix="/api/v1", dependencies=[Depends(require_key)])
+# every other route, reading included, also needs a signed-in reviewer
+for r in (documents.router, invoices.router, search.router, reconcile.router, metrics.router, payments.router,
+          suppliers.router, payruns.router, payment_items.router, bank.router, reports.router, procurement.router, exports.router, notes.router, users.router, ask.router):
+    app.include_router(r, prefix="/api/v1", dependencies=[Depends(require_key), Depends(get_actor)])
 
 
 @app.get("/api/v1/health")

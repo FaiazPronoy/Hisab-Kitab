@@ -16,6 +16,8 @@ x-backend: &backend
     args:
       DEV: "1"
   env_file: .env
+  environment:
+    TZ: ${TZ:-Asia/Dhaka}  # due dates and "today" follow the office, not UTC
   # the source folders are mounted so a change in the clone shows without a rebuild
   volumes:
     - storage:/data/storage
@@ -59,7 +61,7 @@ services:
   api:
     <<: *backend
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health')"]
       interval: 5s
@@ -92,7 +94,7 @@ services:
       API_INTERNAL_URL: http://api:8000/api/v1
       API_KEY: ${API_KEY:-local-dev-key}
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     depends_on:
       - api
 

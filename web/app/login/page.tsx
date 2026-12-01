@@ -39,9 +39,10 @@ function Form() {
       const r = demoRole
         ? await api<any>("/auth/demo", { method: "POST", body: JSON.stringify({ role: demoRole }) })
         : await api<any>("/auth/login", { method: "POST", body: JSON.stringify({ username: u, password: p }) });
-      setSession({ token: r.token, ...r.user, approval_limit: r.approval_limit });
-      // only a path on this site: no //host, no backslash that a browser reads as /
-      router.replace(next.startsWith("/") && !next.startsWith("//") && !next.includes("\\") ? next : "/");
+      setSession({ ...r.user, approval_limit: r.approval_limit });
+      // only a path on this site
+      const to = new URL(next, location.origin);
+      router.replace(to.origin === location.origin ? to.pathname + to.search + to.hash : "/");
     } catch (x: any) {
       setErr(x.message === "Wrong username or password." ? t("Wrong username or password.", "ইউজারনেম বা পাসওয়ার্ড ভুল।") : x.message);
       setBusy(null);

@@ -165,7 +165,9 @@ def test_decimal_math_not_float():
 def test_production_refuses_local_secrets():
     from app.core.config import Settings
     local = Settings(api_key="local-dev-key", auth_secret="change-me-local-dev-secret",
-                     database_url="postgresql+psycopg://docintel:docintel@db/docintel", demo_users=True)
-    assert len(local.production_problems()) == 4
-    ok = Settings(api_key="k" * 40, auth_secret="s" * 48, database_url="postgresql+psycopg://hisab:long-random@db/hisab", demo_users=False)
+                     database_url="postgresql+psycopg://docintel:docintel@db/docintel", demo_users=True, require_login=True)
+    assert len(local.production_problems()) == 6  # and an open /metrics, and the demo payer account
+    assert len(local.model_copy(update={"require_login": False}).production_problems()) == 7
+    ok = Settings(api_key="k" * 40, auth_secret="s" * 48, database_url="postgresql+psycopg://hisab:long-random@db/hisab", demo_users=False,
+                  require_login=True, metrics_token="t" * 32, payer_iban="BD00OWN0000000000001")
     assert ok.production_problems() == []

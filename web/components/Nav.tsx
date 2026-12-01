@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import Mark from "@/components/Wordmark";
 import { useLang } from "@/lib/i18n";
-import { isDark, setSession, toggleTheme, type Session } from "@/lib/session";
+import { isDark, signOut, toggleTheme, type Session } from "@/lib/session";
 
 type Item = { href: string; label: [string, string]; count?: "review" | "overdue" | "mentions"; admin?: boolean };
 // what each badge counts, said in words for screen readers and on hover
@@ -92,7 +92,7 @@ function Me({ session }: { session: Session }) {
   const link = "text-[13px] text-cobalt underline-offset-4 hover:underline max-lg:py-2";
   return (
     <div className="border-t border-rule pt-3">
-      <p className="text-sm font-semibold text-ink">{session.name}</p>
+      <Link href="/account" className="text-sm font-semibold text-ink underline-offset-4 hover:text-cobalt hover:underline">{session.name}</Link>
       <p className="text-xs text-muted">
         {session.role === "approver" ? t("Approver", "অনুমোদনকারী") : t("Clerk", "ক্লার্ক")}
         {session.is_admin ? t(", admin", ", অ্যাডমিন") : ""}
@@ -104,7 +104,7 @@ function Me({ session }: { session: Session }) {
         <button type="button" className={link} onClick={() => setLang(lang === "bn" ? "en" : "bn")} lang={lang === "bn" ? "en" : "bn"}>
           {lang === "bn" ? "English" : "বাংলা"}
         </button>
-        <button type="button" className={link} onClick={() => setSession(null)}>{t("Sign out", "সাইন আউট")}</button>
+        <button type="button" className={link} onClick={() => signOut()}>{t("Sign out", "সাইন আউট")}</button>
       </div>
     </div>
   );
@@ -124,7 +124,7 @@ export default function Nav({ session }: { session: Session }) {
 
   return (
     <>
-      <aside className="spine fixed inset-y-0 left-0 z-20 hidden w-60 flex-col border-r border-rule bg-back py-6 pl-4 lg:flex">
+      <aside className="spine fixed inset-y-0 left-0 z-20 hidden w-60 flex-col overflow-y-auto border-r border-rule bg-back py-6 pl-4 lg:flex">
         <Wordmark className="pl-3" />
         <div className="mt-10 flex-1"><Links session={session} /></div>
         <div className="pr-4 pl-3"><Me session={session} /></div>
@@ -140,7 +140,7 @@ export default function Nav({ session }: { session: Session }) {
         <div className="fixed inset-0 z-40 flex flex-col overflow-y-auto bg-back px-4 pb-6 lg:hidden" role="dialog" aria-modal="true" aria-label={t("Menu", "মেনু")}>
           <div className="flex h-14 shrink-0 items-center justify-between">
             <Wordmark />
-            <button type="button" onClick={() => setOpen(false)} className="h-11 rounded-[2px] border border-control px-4 text-sm font-medium text-ink">{t("Close", "বন্ধ")}</button>
+            <button type="button" autoFocus onClick={() => setOpen(false)} className="h-11 rounded-[2px] border border-control px-4 text-sm font-medium text-ink">{t("Close", "বন্ধ")}</button>
           </div>
           <div className="mt-4 flex-1"><Links session={session} onPick={() => setOpen(false)} /></div>
           <div className="mt-6 pl-3"><Me session={session} /></div>

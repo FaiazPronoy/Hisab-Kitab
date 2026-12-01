@@ -49,6 +49,15 @@ def build_batch(db, invs: list[Invoice], fmt: str, when: date, actor: Actor, run
     bad = [i.invoice_number or str(i.id)[:8] for i in invs if i.status != "approved" or i.payment_batch_id or i.paid_at]
     if bad:
         raise HTTPException(409, f"Not approved or already paid: {', '.join(bad)}.")
+    planned = [i.invoice_number or str(i.id)[:8] for i in invs if i.payment_run_id and i.payment_run_id != run_id]
+    if planned:
+        raise HTTPException(409, f"Already planned in a payment run: {', '.join(planned)}.")
+    if when < date.today():
+        raise HTTPException(422, f"The payment date {when.isoformat()} has passed. Choose today or a later day.")
+    held = credit.waiting(db, [i.id for i in invs])
+    if held:
+        raise HTTPException(422, "A credit note is waiting for approval: " + ", ".join(n.invoice_number or str(n.id)[:8] for n in held)
+                            + ". Approve it or clear it from its invoice first.")
     credits_on = credit.applied(db, [i.id for i in invs])
     due = {i.id: credit.amount_due(i, credits_on[i.id]) for i in invs if credits_on.get(i.id)}
     withheld = {}
@@ -88,7 +97,7 @@ def build_batch(db, invs: list[Invoice], fmt: str, when: date, actor: Actor, run
     for i in invs:
         i.payment_batch_id = batch_id
         db.add(Correction(invoice_id=i.id, field="payment", new_value=b.filename, reason="payment file",
-                          corrected_by=actor.name))
+                          corrected_by=actor.name, corrected_by_id=actor.user_id))
     db.add_all(items)
     db.flush()
     for it in items:

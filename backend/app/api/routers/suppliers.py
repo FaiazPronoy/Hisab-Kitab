@@ -13,10 +13,10 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import Actor, get_actor
+from app.api.deps import Actor, approver
 from app.api.serialize import inv_summary
 from app.core.config import get_settings
-from app.db.models import Document, Invoice, PaymentItem, SupplierAlias, SupplierLabel, SupplierWithholding, ValidationResult
+from app.db.models import Correction, Document, Invoice, PaymentItem, SupplierAlias, SupplierLabel, SupplierWithholding, ValidationResult
 from app.db.session import get_db
 from app.pipeline import withholding
 from app.pipeline.extract.bank import iban_ok
@@ -147,13 +147,21 @@ def get_withholding(key: str, db: Session = Depends(get_db)):
 
 
 @router.put("/suppliers/{key}/withholding")
-def set_withholding(key: str, body: WithholdingIn, db: Session = Depends(get_db), actor: Actor = Depends(get_actor)):
+def set_withholding(key: str, body: WithholdingIn, db: Session = Depends(get_db), actor: Actor = Depends(approver)):
+    """Decides how much of a payment is held back, so only an approver sets it. Every invoice still to be paid logs the change."""
     r = withholding.rates()
     if body.vds_code and body.vds_code not in r["vds"]:
         raise HTTPException(422, "Unknown VDS category.")
     if body.tds_code and body.tds_code not in r["tds"]:
         raise HTTPException(422, "Unknown TDS category.")
     w = db.get(SupplierWithholding, key) or SupplierWithholding(supplier_norm=key)
+    was = f"VDS {w.vds_code or 'none'}, TDS {w.tds_code or 'none'}, PSR {'yes' if w.has_psr is not False else 'no'}"
+    now = f"VDS {body.vds_code or 'none'}, TDS {body.tds_code or 'none'}, PSR {'yes' if body.has_psr else 'no'}"
+    if was != now:
+        for i in _invoices(db, key):
+            if i.paid_at is None and i.payment_batch_id is None:
+                db.add(Correction(invoice_id=i.id, field="withholding", old_value=was, new_value=now, reason="supplier withholding set",
+                                  corrected_by=actor.name, corrected_by_id=actor.user_id))
     w.vds_code, w.tds_code, w.has_psr, w.set_by = body.vds_code, body.tds_code, body.has_psr, actor.name
     db.merge(w)
     db.commit()

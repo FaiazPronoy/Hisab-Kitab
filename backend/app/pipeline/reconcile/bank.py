@@ -165,6 +165,7 @@ def _debit(line: BankLine, pays: list[Pay], by_ref: dict, runs: dict, claimed: s
     whole_runs = [rid for rid, items in runs.items()
                   if items and all(i.status in OPEN and i.id not in claimed for i in items)
                   and {i.currency for i in items} == {line.currency}
+                  and not any(line.booking_date and i.file_made_on and line.booking_date < i.file_made_on for i in items)
                   and money(sum((i.amount for i in items), Decimal("0"))) == money(-line.amount) and len(items) > 1]
     if whole_runs:
         if len(whole_runs) == 1 and not singles:
@@ -202,9 +203,10 @@ def _credit(line: BankLine, by_ref: dict) -> Decision:
     return Decision(line.id, "exception", [p.id], "1", "payment_not_open", f"Money came back for payment {p.end_to_end_id}, which is {p.status}.", ev)
 
 
-def match(lines: list[BankLine], pays: list[Pay], rules: Rules | None = None) -> list[Decision]:
+def match(lines: list[BankLine], pays: list[Pay], rules: Rules | None = None, hold=None) -> list[Decision]:
     """One decision per line, in line order. A payment confirmed by an earlier
-    line is not used again; a second line for it is a duplicate debit."""
+    line is not used again; a second line for it is a duplicate debit.
+    hold(line, decision) may give a reason why a confirmation has to wait for a person."""
     rules = rules or Rules()
     by_ref = {p.end_to_end_id: p for p in pays}
     runs: dict = {}
@@ -215,8 +217,18 @@ def match(lines: list[BankLine], pays: list[Pay], rules: Rules | None = None) ->
     out = []
     for line in lines:
         d = _debit(line, pays, by_ref, runs, claimed, rules) if line.amount < 0 else _credit(line, by_ref)
+        # the next lines of the same statement must see what this line did: a payment
+        # confirmed here can come back further down, and it can come back only once
+        after = {"confirm": "confirmed", "return": "returned", "fail": "failed"}.get(d.action)
+        if d.action == "confirm" and hold is not None:
+            why = hold(line, d)
+            if why:
+                d.action, d.reason, after = "suggest", f"{d.reason} {why}", None
         if d.action == "confirm":
             claimed.update(d.item_ids)
+        for p in pays:
+            if after and p.id in d.item_ids:
+                p.status = after
         out.append(d)
     return out
 

@@ -7,16 +7,18 @@ from datetime import date
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import Actor, get_actor
+from app.api.deps import Actor, approver, get_actor, uploads_on
+from app.core.config import get_settings
 from app.api.routers.payruns import item_out
 from app.db.models import BankProfile, BankStatement, BankStatementLine, Invoice, PaymentItem
 from app.db.session import get_db
 from app.pipeline import accounting, payment_state
+from app.pipeline.ingest import IngestError
 from app.pipeline.reconcile import apply, statements
 
 router = APIRouter(tags=["bank reconciliation"])
@@ -52,7 +54,7 @@ def line_out(ln: BankStatementLine) -> dict:
 
 
 class ProfileIn(BaseModel):
-    name: str
+    name: str = Field(min_length=1, max_length=80)
     mapping: dict[str, str]
     day_first: bool = True
     currency: str | None = None
@@ -65,7 +67,7 @@ def profiles(db: Session = Depends(get_db)):
 
 
 @router.post("/bank-profiles", status_code=201)
-def save_profile(body: ProfileIn, db: Session = Depends(get_db), actor: Actor = Depends(get_actor)):
+def save_profile(body: ProfileIn, db: Session = Depends(get_db), actor: Actor = Depends(approver)):
     """Saves how one bank's export is laid out, {field: header text}, for its next statements."""
     unknown = set(body.mapping) - FIELDS
     if unknown:
@@ -81,21 +83,27 @@ def save_profile(body: ProfileIn, db: Session = Depends(get_db), actor: Actor = 
     return {"id": p.id, "name": p.name}
 
 
-@router.post("/bank-statements", status_code=201)
-async def upload(file: UploadFile = File(...), profile: str | None = Form(None), db: Session = Depends(get_db),
+@router.post("/bank-statements", status_code=201, dependencies=[Depends(uploads_on)])
+def upload(file: UploadFile = File(...), profile: str | None = Form(None), db: Session = Depends(get_db),
                  actor: Actor = Depends(get_actor)):
     """Reads the statement, adds the lines not seen before, then runs reconciliation."""
     prof = db.scalar(select(BankProfile).where(BankProfile.name == profile)) if profile else None
     if profile and prof is None:
         raise HTTPException(422, f"No saved column mapping called {profile}.")
-    data = await file.read()
+    data = file.file.read(get_settings().max_upload_mb * 1024 * 1024 + 1)
     try:
-        stmt = apply.import_statement(db, file.filename or "statement", data, prof, actor.name)
+        stmt = apply.import_statement(db, file.filename or "statement", data, prof, actor.name, actor.user_id)
         result = apply.reconcile(db)
         db.commit()
     except statements.StatementError as e:
         db.rollback()
         raise HTTPException(422, str(e))
+    except IngestError as e:
+        db.rollback()
+        raise HTTPException(422, e.message)
+    except payment_state.PaymentStateError as e:
+        db.rollback()
+        raise HTTPException(409, f"A payment changed while the statement was read. Try again. ({e})")
     except IntegrityError:
         db.rollback()
         raise HTTPException(409, "This statement is being read by another request. Try again in a moment.")
@@ -121,7 +129,11 @@ def get_statement(statement_id: uuid.UUID, db: Session = Depends(get_db)):
 @router.post("/reconciliation/run")
 def run(db: Session = Depends(get_db)):
     """Runs the rules again over every line still open, for example after new payments were sent."""
-    result = apply.reconcile(db)
+    try:
+        result = apply.reconcile(db)
+    except payment_state.PaymentStateError as e:
+        db.rollback()
+        raise HTTPException(409, f"A payment changed while the lines were read. Try again. ({e})")
     db.commit()
     return result
 
@@ -194,6 +206,8 @@ def decide(line_id: int, body: DecideIn, db: Session = Depends(get_db), actor: A
             ids = [str(body.item_id)] if body.action == "confirm" and body.item_id else (ln.payment_item_ids or [])
             if not ids:
                 raise HTTPException(422, "Say which payment this line paid.")
+            if ln.amount >= 0:
+                raise HTTPException(422, "Money came in on this line, so it cannot have paid anything.")
             items = [db.get(PaymentItem, uuid.UUID(i)) for i in ids]
             if any(p is None for p in items):
                 raise HTTPException(404, "Payment not found.")
@@ -202,13 +216,18 @@ def decide(line_id: int, body: DecideIn, db: Session = Depends(get_db), actor: A
             apply.confirm_items(db, [p.id for p in items], actor.name, actor.user_id, "statement_review", reason, payload)
             ln.status, ln.payment_item_ids = "resolved", ids
         elif body.action == "fail":
-            for i in ln.payment_item_ids or []:
+            if not ln.payment_item_ids:
+                raise HTTPException(422, "This line names no payment, so there is none to mark as failed.")
+            for i in ln.payment_item_ids:
                 payment_state.move(db, uuid.UUID(i), "failed", actor.name, actor.user_id, "statement_review", reason, payload)
             ln.status = "resolved"
         elif body.action == "ignore":
             ln.status = "ignored"
         else:
             raise HTTPException(422, "action must be accept, confirm, fail or ignore.")
+    except LookupError:
+        db.rollback()
+        raise HTTPException(404, "Payment not found.")
     except payment_state.PaymentStateError as e:
         db.rollback()
         raise HTTPException(409, str(e))

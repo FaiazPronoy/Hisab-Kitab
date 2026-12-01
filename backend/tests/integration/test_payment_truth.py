@@ -24,7 +24,7 @@ LATIN = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/-?:(
 def _run_with_file(client, H, tmp_path, seed, n=2, fmt="pain001", ccy="EUR"):
     rng = random.Random(seed)
     invs = [_approved(client, H, tmp_path, seed + k, iban=generator.iban(rng), currency=ccy) for k in range(n)]
-    run = client.post("/api/v1/payment-runs", headers=H, json={"planned_date": "2026-12-10",
+    run = client.post("/api/v1/payment-runs", headers=H, json={"planned_date": "2099-12-10",
                                                                "invoice_ids": [i["id"] for i in invs]}).json()
     made = client.post(f"/api/v1/payment-runs/{run['id']}/file", headers=H, json={"format": fmt})
     assert made.status_code == 200, made.text
@@ -88,27 +88,27 @@ def test_paid_only_when_confirmed_and_unpaid_again_when_returned(client, H, user
     assert client.post(f"/api/v1/payment-items/{item['id']}/confirm", headers=boss, json=why).status_code == 403
     assert client.post(f"/api/v1/payment-items/{item['id']}/confirm", headers=clerk, json=why).status_code == 403
     assert client.post(f"/api/v1/payment-items/{item['id']}/confirm", headers=other, json={"reason": "ok"}).status_code == 422
-    tally = client.get("/api/v1/exports/accounting?format=tally&status=all", headers=H).text
+    tally = client.get("/api/v1/exports/accounting?format=tally&status=all", headers=boss).text
     assert f"PAY-{invs[0]['invoice_number']}" not in tally
 
     ok = client.post(f"/api/v1/payment-items/{item['id']}/confirm", headers=other, json=why)
     assert ok.status_code == 200 and ok.json()["status"] == "confirmed"
-    assert client.get(f"/api/v1/invoices/{inv_id}", headers=H).json()["paid"] is True
-    assert client.get(f"/api/v1/payment-runs/{run['id']}", headers=H).json()["status"] == "confirmed"
+    assert client.get(f"/api/v1/invoices/{inv_id}", headers=boss).json()["paid"] is True
+    assert client.get(f"/api/v1/payment-runs/{run['id']}", headers=boss).json()["status"] == "confirmed"
     # only a confirmed payment becomes a Tally payment voucher
-    tally = client.get("/api/v1/exports/accounting?format=tally&status=all", headers=H).text
+    tally = client.get("/api/v1/exports/accounting?format=tally&status=all", headers=boss).text
     assert f"PAY-{invs[0]['invoice_number']}" in tally
 
     back = client.post(f"/api/v1/payment-items/{item['id']}/return", headers=boss, json={"reason": "beneficiary account closed, money back"})
     assert back.status_code == 200
-    inv = client.get(f"/api/v1/invoices/{inv_id}", headers=H).json()
+    inv = client.get(f"/api/v1/invoices/{inv_id}", headers=boss).json()
     assert inv["paid"] is False and inv["payment_run_id"] is None
-    due = client.get("/api/v1/payables", headers=H).json()
+    due = client.get("/api/v1/payables", headers=boss).json()
     assert inv_id in {i["id"] for g in ("overdue", "this_week", "later", "no_due_date") for i in due[g]["invoices"]}
     # the history stays, and the invoice can be planned again
-    steps = [e["to_state"] for e in client.get(f"/api/v1/payment-items/{item['id']}/timeline", headers=H).json()]
+    steps = [e["to_state"] for e in client.get(f"/api/v1/payment-items/{item['id']}/timeline", headers=boss).json()]
     assert steps == ["file_created", "sent", "confirmed", "returned"]
-    again = client.post("/api/v1/payment-runs", headers=boss, json={"planned_date": "2026-12-20", "invoice_ids": [inv_id]})
+    again = client.post("/api/v1/payment-runs", headers=boss, json={"planned_date": "2099-12-20", "invoice_ids": [inv_id]})
     assert again.status_code == 201
 
 
@@ -189,7 +189,7 @@ def test_the_same_move_sent_twice_at_once_happens_once(client, H, tmp_path):
 def test_the_same_bank_file_requested_twice_at_once_is_made_once(client, H, tmp_path):
     rng = random.Random(1180)
     invs = [_approved(client, H, tmp_path, 1180 + k, iban=generator.iban(rng), currency="EUR") for k in range(2)]
-    run = client.post("/api/v1/payment-runs", headers=H, json={"planned_date": "2026-12-11",
+    run = client.post("/api/v1/payment-runs", headers=H, json={"planned_date": "2099-12-11",
                                                                "invoice_ids": [i["id"] for i in invs]}).json()
     gate = threading.Barrier(2)
     codes = []

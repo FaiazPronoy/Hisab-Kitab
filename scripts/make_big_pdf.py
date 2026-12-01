@@ -96,6 +96,10 @@ def upload_and_time(path: Path, api: str, key: str, workers_label: str | None = 
     except Exception:
         commit = "unknown"
     with httpx.Client(timeout=600) as c:
+        who = {"username": os.environ.get("HK_USER", "nadia"), "password": os.environ.get("HK_PASSWORD", "demo-clerk")}
+        r = c.post(f"{api}/auth/login", headers=h, json=who)
+        r.raise_for_status()
+        h["Authorization"] = f"Bearer {r.json()['token']}"
         t0 = time.time()
         with open(path, "rb") as f:
             resp = c.post(f"{api}/documents", files=[("files", (path.name, f))], headers=h)

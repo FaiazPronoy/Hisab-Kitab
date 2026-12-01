@@ -58,6 +58,7 @@ class Settings(BaseSettings):
     tally_vat_ledger: str = "Input VAT"
     tally_bank_ledger: str = "Bank Account"
     tally_vds_ledger: str = "VAT Deducted at Source"
+    tally_tds_ledger: str = "TDS Payable"
     # an invoice waiting longer than this for review or approval gets a reminder note
     approval_reminder_days: int = 3
     # Prometheus scrape: when set, /metrics needs "Authorization: Bearer <token>"
@@ -79,8 +80,13 @@ class Settings(BaseSettings):
             out.append("the database password is the local one")
         if self.demo_users and not self.demo_mode:
             out.append("DEMO_USERS is on outside the public demo")
+        if not self.require_login:
+            out.append("REQUIRE_LOGIN is off, so anyone with the API key is an admin")
+        if not self.metrics_token:
+            out.append("METRICS_TOKEN is empty, so /metrics is open")
+        if self.payer_iban == Settings.model_fields["payer_iban"].default and not self.demo_mode:
+            out.append("PAYER_IBAN is the demo account; payment files would name the wrong payer")
         return out
-    tally_tds_ledger: str = "TDS Payable"
 
     # inbox import: files dropped into this folder (a subfolder per sender) are read as uploads; empty turns it off
     inbox_dir: str = ""

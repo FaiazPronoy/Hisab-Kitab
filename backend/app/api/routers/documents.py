@@ -15,11 +15,11 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import Actor, get_actor, require_browser_key, require_key
+from app.api.deps import Actor, approver, get_actor, require_key, uploads_on
 from app.api.serialize import doc_out
 from app.core.config import get_settings
 from app.core.ratelimit import limiter
-from app.db.models import Document, Job, Page, ProcessingEvent
+from app.db.models import Document, Job, Page, PaymentItem, ProcessingEvent
 from app.db.session import get_db
 from app.pipeline import images as image_mod
 from app.pipeline import pdf as pdf_mod
@@ -35,28 +35,30 @@ def enqueue(document_id: str):
     ingest.delay(document_id)
 
 
+def _already_here(db: Session, existing: Document, name: str) -> dict:
+    """The same bytes were uploaded before. If they never reached the queue, queue them now."""
+    if not (existing.status == "failed" and existing.error_code == "ENQUEUE_FAILED"):
+        return {"filename": name, "document_id": str(existing.id), "status": existing.status,
+                "duplicate_of": str(existing.id), "job_id": None}
+    existing.status, existing.error_code, existing.error_message = "queued", None, None
+    job = Job(document_id=existing.id, queue="ingest")
+    db.add(job)
+    db.commit()
+    try:
+        enqueue(str(existing.id))
+    except Exception as eq_err:
+        existing.status, existing.error_code, existing.error_message = "failed", "ENQUEUE_FAILED", str(eq_err)
+        db.commit()
+        raise HTTPException(503, "Task queue unavailable, document marked failed.")
+    return {"filename": name, "document_id": str(existing.id), "job_id": str(job.id), "status": "queued", "duplicate_of": None}
+
+
 def _handle_document_storage(db: Session, name: str, digest: str, info, size: int, tmp_path: Path, st,
                              role: str | None = None, source: str = "upload", sender: str | None = None) -> dict:
     existing = db.scalar(select(Document).where(Document.sha256 == digest))
     if existing:
         tmp_path.unlink(missing_ok=True)
-        if existing.status == "failed" and existing.error_code == "ENQUEUE_FAILED":
-            existing.status = "queued"
-            existing.error_code = None
-            existing.error_message = None
-            job = Job(document_id=existing.id, queue="ingest")
-            db.add(job)
-            db.commit()
-            try:
-                enqueue(str(existing.id))
-                return {"filename": name, "document_id": str(existing.id), "job_id": str(job.id), "status": "queued",
-                        "duplicate_of": None}
-            except Exception as eq_err:
-                existing.status, existing.error_code, existing.error_message = "failed", "ENQUEUE_FAILED", str(eq_err)
-                db.commit()
-                raise HTTPException(503, "Task queue unavailable, document marked failed.")
-        return {"filename": name, "document_id": str(existing.id), "status": existing.status,
-                "duplicate_of": str(existing.id), "job_id": None}
+        return _already_here(db, existing, name)
 
     key = st.new_key(info.ext)
     dest_path = st.path(key)
@@ -83,23 +85,7 @@ def _handle_document_storage(db: Session, name: str, digest: str, info, size: in
         tmp_path.unlink(missing_ok=True)
         existing = db.scalar(select(Document).where(Document.sha256 == digest))
         if existing:
-            if existing.status == "failed" and existing.error_code == "ENQUEUE_FAILED":
-                existing.status = "queued"
-                existing.error_code = None
-                existing.error_message = None
-                job = Job(document_id=existing.id, queue="ingest")
-                db.add(job)
-                db.commit()
-                try:
-                    enqueue(str(existing.id))
-                    return {"filename": name, "document_id": str(existing.id), "job_id": str(job.id), "status": "queued",
-                            "duplicate_of": None}
-                except Exception as eq_err:
-                    existing.status, existing.error_code, existing.error_message = "failed", "ENQUEUE_FAILED", str(eq_err)
-                    db.commit()
-                    raise HTTPException(503, "Task queue unavailable, document marked failed.")
-            return {"filename": name, "document_id": str(existing.id), "status": existing.status,
-                    "duplicate_of": str(existing.id), "job_id": None}
+            return _already_here(db, existing, name)
         raise
     except HTTPException:
         raise
@@ -110,15 +96,13 @@ def _handle_document_storage(db: Session, name: str, digest: str, info, size: in
         raise
 
 
-@router.post("/documents", status_code=202)
+@router.post("/documents", status_code=202, dependencies=[Depends(uploads_on)])
 # uploads are the expensive call, so they get a tighter limit than the default
 @limiter.limit(lambda: get_settings().upload_rate_limit)
 async def upload(request: Request, files: list[UploadFile] = File(...), role: str | None = Form(None),
                  db: Session = Depends(get_db), idempotency_key: str | None = Header(None),
                  api_key: str = Depends(require_key)):
     s = get_settings()
-    if s.demo_mode and not s.demo_uploads:
-        raise HTTPException(403, "Uploads are off in the public demo. Use the sample documents already loaded.")
     if role in ("", "auto"):
         role = None
     if role not in (None, *ROLES):
@@ -284,9 +268,11 @@ def get_page(document_id: uuid.UUID, n: int, db: Session = Depends(get_db),
 
 @router.get("/documents/{document_id}/pages/{n}/image")
 def page_image(document_id: uuid.UUID, n: int, db: Session = Depends(get_db),
-               _key: str = Depends(require_browser_key)):
+               _key: str = Depends(require_key)):
     d = _doc(db, document_id)
     path = storage().path(d.storage_key)
+    if not Path(path).exists():
+        raise HTTPException(404, "The file of this document is no longer in storage.")
     s = get_settings()
     try:
         if d.kind == "pdf":
@@ -318,7 +304,7 @@ def history(document_id: uuid.UUID, db: Session = Depends(get_db),
 
 @router.get("/documents/{document_id}/events")
 async def events(document_id: uuid.UUID, request: Request,
-                 _key: str = Depends(require_browser_key)):
+                 _key: str = Depends(require_key)):
     """Server-sent events from Redis pub/sub. The client polls if this drops."""
     r = aioredis.from_url(get_settings().redis_url)
     ps = r.pubsub()
@@ -355,6 +341,13 @@ def reprocess(document_id: uuid.UUID, body: Reprocess, db: Session = Depends(get
     if d.status in ("queued", "processing", "finalizing"):
         raise HTTPException(409, f"Document is currently {d.status}; cannot reprocess.")
 
+    # reading again replaces the invoices, so nothing a person approved or the bank was told about may be among them
+    ids = [i.id for i in d.invoices]
+    with_payment = set(db.scalars(select(PaymentItem.invoice_id).where(PaymentItem.invoice_id.in_(ids)))) if ids else set()
+    kept = {i.id for i in d.invoices if i.status == "approved" or i.payment_run_id or i.payment_batch_id or i.id in with_payment}
+    if kept and (not d.page_count or d.kind == "sheet" or body.scope == "all"):
+        raise HTTPException(409, "An invoice in this file is approved or has a payment, so the file cannot be read again from the start.")
+
     # Ingest-failed or 0-page document: re-ingest
     if not d.page_count:
         for inv in list(d.invoices):
@@ -382,7 +375,7 @@ def reprocess(document_id: uuid.UUID, body: Reprocess, db: Session = Depends(get
     failed = [p.page_no for p in d.pages if p.status == "failed"]
     if failed:
         for inv in list(d.invoices):
-            if inv.status != "approved":
+            if inv.id not in kept:
                 if inv.page_start is None or inv.page_end is None:
                     db.delete(inv)
                 elif any(inv.page_start - 1 <= fp <= inv.page_end + 1 for fp in failed):
@@ -405,7 +398,7 @@ def reprocess(document_id: uuid.UUID, body: Reprocess, db: Session = Depends(get
     # No pages failed: check if the document itself failed or needs review (e.g. LLM extraction failure)
     if d.status in ("failed", "needs_review"):
         for inv in list(d.invoices):
-            if inv.status != "approved":
+            if inv.id not in kept:
                 db.delete(inv)
         d.pages_failed = 0
         d.pages_done = sum(1 for p in d.pages if p.status == "done")
@@ -422,7 +415,7 @@ def reprocess(document_id: uuid.UUID, body: Reprocess, db: Session = Depends(get
 
 @router.post("/maintenance/sweep")
 def trigger_sweep(timeout_seconds: int = Query(900, ge=300, le=86400), db: Session = Depends(get_db),
-                  _key: str = Depends(require_key)):
+                  _key: str = Depends(require_key), _actor: Actor = Depends(approver)):
     from app.pipeline.process import sweep_stuck_documents
     swept = sweep_stuck_documents(db, timeout_seconds=timeout_seconds)
     return {"swept": swept, "count": len(swept)}

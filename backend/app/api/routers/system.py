@@ -79,13 +79,9 @@ def scan_inbox(db: Session = Depends(get_db), _actor: Actor = Depends(get_actor)
 
 
 def _load_demo():
-    from fastapi.testclient import TestClient
-
-    from app.main import app
     from scripts import seed_demo
     try:
-        with TestClient(app, base_url="http://demo/api/v1") as client:
-            seed_demo.main(client=client, api_key=get_settings().api_key)
+        seed_demo.main()
         _demo.update(state="loaded", error=None)
     except Exception as e:  # shown on the welcome screen; the app keeps running
         log.exception("demo load failed")
@@ -102,8 +98,11 @@ def start_demo(run=None) -> bool:
     return True
 
 
-@router.post("/demo/load", status_code=202)
+@router.post("/demo/load", status_code=202, dependencies=[Depends(not_in_demo)])
 def load_demo(_actor: Actor = Depends(get_actor)):
+    """Synthetic invoices for trying the app. Never into a real company's books."""
+    if not get_settings().demo_users or get_settings().app_env == "production":
+        raise HTTPException(403, "The demo batch is off on this installation.")
     if not start_demo():
         raise HTTPException(409, "The demo batch is already loading.")
     return {"state": "loading"}

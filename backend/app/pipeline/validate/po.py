@@ -40,12 +40,13 @@ def find(db, inv: Invoice) -> list[dict]:
         out.append(F("PO_CURRENCY", "warning", "currency", "The purchase order is in another currency.",
                      expected=po.currency, actual=inv.currency))
     elif po.total is not None and inv.total is not None:
-        others = db.scalars(select(Invoice.total).join(Document).where(
+        others = db.execute(select(Invoice.total, Invoice.doc_type).join(Document).where(
             _po_key() == key, Invoice.id != inv.id, Invoice.total.is_not(None),
             Document.role.is_(None) | (Document.role == "invoices"))).all()
-        billed = sum(others, Decimal("0")) + inv.total
+        # a credit note lowers what was billed, whichever sign it prints
+        billed = sum((-abs(t) if kind == "credit_note" else t for t, kind in [*others, (inv.total, inv.doc_type)]), Decimal("0"))
         if billed > po.total + Decimal(str(cfg["over_abs"])):
             out.append(F("PO_OVER", "error", "total",
-                         f"Invoices against this purchase order add up to more than it allows ({len(others) + 1} invoices).",
+                         f"Invoices against this purchase order add up to more than it allows ({len(others) + 1} {'invoice' if not others else 'invoices'}).",
                          expected=po.total, actual=billed))
     return out

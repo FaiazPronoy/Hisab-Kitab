@@ -1,9 +1,9 @@
 import hmac
 
-from fastapi import Depends, Header, HTTPException, Query, status
+from fastapi import Depends, Header, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.core.auth import read_token
+from app.core.auth import password_stamp, read_token
 from app.core.config import get_settings
 from app.db.models import User
 from app.db.session import get_db
@@ -22,24 +22,17 @@ def require_key(x_api_key: str | None = Header(None)) -> str:
     return x_api_key
 
 
-def require_browser_key(x_api_key: str | None = Header(None), api_key: str | None = Query(None, include_in_schema=False)) -> str:
-    raw = x_api_key or api_key
-    if not raw:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Missing or invalid API key.")
-    try:
-        given_bytes = raw.encode("ascii")
-        expected_bytes = get_settings().api_key.encode("ascii")
-    except (UnicodeEncodeError, UnicodeDecodeError):
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Missing or invalid API key.")
-    if not hmac.compare_digest(given_bytes, expected_bytes):
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Missing or invalid API key.")
-    return raw
-
-
 def not_in_demo():
     """Turned off on the public demo: people, rules, rates, the inbox and the mailbox."""
     if get_settings().demo_mode:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Not available in the public demo.")
+
+
+def uploads_on():
+    """The public demo reads its built-in samples only, so no visitor sees another visitor's file."""
+    s = get_settings()
+    if s.demo_mode and not s.demo_uploads:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Uploads are off in the public demo. Use the samples already loaded.")
 
 
 class Actor:
@@ -53,8 +46,10 @@ def get_actor(authorization: str | None = Header(None), db: Session = Depends(ge
     """The signed-in reviewer. With REQUIRE_LOGIN=false (eval runs, scripts)
     a request without a token acts as the API itself."""
     if authorization and authorization.lower().startswith("bearer "):
-        uid = read_token(authorization[7:].strip())
+        uid, stamp = read_token(authorization[7:].strip())
         u = db.get(User, uid) if uid is not None else None
+        if u and stamp != password_stamp(u.password_hash):
+            u = None  # the password changed after this session began
         if u and not u.active:
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, "This account is disabled. Ask an admin.")
         if u:
@@ -63,4 +58,10 @@ def get_actor(authorization: str | None = Header(None), db: Session = Depends(ge
     if not get_settings().require_login:
         # scripts and the eval act as the API itself, with full rights
         return Actor("api", "approver", is_admin=True)
-    raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sign in to change or approve invoices.")
+    raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sign in first.")
+
+
+def approver(actor: Actor = Depends(get_actor)) -> Actor:
+    if actor.role != "approver":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only an approver can do this.")
+    return actor

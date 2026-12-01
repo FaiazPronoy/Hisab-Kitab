@@ -112,7 +112,7 @@ def test_the_breaker_opens_after_failures_in_a_row_and_shows_in_the_app(client, 
 
 def test_a_crash_after_a_payment_move_leaves_no_half_change(client, H, tmp_path):
     a = _approved(client, H, tmp_path, 2900, supplier_name="Crash Test Ltd", currency="GBP", iban=generator.iban(random.Random(2900)))
-    run = client.post("/api/v1/payment-runs", headers=H, json={"planned_date": "2026-12-01", "invoice_ids": [a["id"]]}).json()
+    run = client.post("/api/v1/payment-runs", headers=H, json={"planned_date": "2099-12-01", "invoice_ids": [a["id"]]}).json()
     client.post(f"/api/v1/payment-runs/{run['id']}/file", headers=H, json={"format": "pain001"})
     item_id = client.get(f"/api/v1/payment-runs/{run['id']}", headers=H).json()["items"][0]["id"]
     with SessionLocal() as db:

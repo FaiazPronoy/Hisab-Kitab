@@ -525,6 +525,7 @@ class BankStatement(Base):
     lines_added: Mapped[int] = mapped_column(Integer, default=0)
     lines_known: Mapped[int] = mapped_column(Integer, default=0)  # already in from an earlier or overlapping statement
     uploaded_by: Mapped[str | None] = mapped_column(String(100))
+    uploaded_by_id: Mapped[int | None] = mapped_column(Integer)  # four eyes: not whoever made the bank file
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

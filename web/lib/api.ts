@@ -11,7 +11,6 @@ export async function api<T = any>(path: string, init: RequestInit = {}): Promis
 export async function raw(path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
   const s = typeof window !== "undefined" ? getSession() : null;
-  if (s) headers.set("Authorization", `Bearer ${s.token}`);
   if (init.body && !(init.body instanceof FormData)) headers.set("Content-Type", "application/json");
   const r = await fetch(`${API}${path}`, { ...init, headers });
   if (r.status === 401 && s && path !== "/auth/login") setSession(null);

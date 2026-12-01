@@ -37,7 +37,7 @@ def upload(client, H, name, data, profile=None):
 def sent_run(client, H, tmp_path, seed, n=1):
     rng = random.Random(seed)
     invs = [_approved(client, H, tmp_path, seed + k, iban=generator.iban(rng), currency="EUR") for k in range(n)]
-    run = client.post("/api/v1/payment-runs", headers=H, json={"planned_date": "2026-12-02", "invoice_ids": [i["id"] for i in invs]}).json()
+    run = client.post("/api/v1/payment-runs", headers=H, json={"planned_date": "2099-12-02", "invoice_ids": [i["id"] for i in invs]}).json()
     client.post(f"/api/v1/payment-runs/{run['id']}/file", headers=H, json={"format": "pain001"})
     client.post(f"/api/v1/payment-runs/{run['id']}/sent", headers=H)
     detail = client.get(f"/api/v1/payment-runs/{run['id']}", headers=H).json()
@@ -71,8 +71,8 @@ def test_a_bank_fee_is_an_exception_that_a_second_approver_settles(client, H, us
     from datetime import date
     body = upload(client, boss, "fee.xml", camt([(fee, "DBIT", item["end_to_end_id"], "x", "Invoice", date.today().isoformat())])).json()
     assert body["reconciliation"] == {"exception": 1}
-    assert client.get(f"/api/v1/payment-items/{item['id']}", headers=H).json()["status"] == "exception"
-    assert client.get(f"/api/v1/invoices/{invs[0]['id']}", headers=H).json()["paid"] is False
+    assert client.get(f"/api/v1/payment-items/{item['id']}", headers=boss).json()["status"] == "exception"
+    assert client.get(f"/api/v1/invoices/{invs[0]['id']}", headers=boss).json()["paid"] is False
 
     view = client.get("/api/v1/reconciliation", headers=boss).json()
     line = next(x for x in view["needs_attention"] if item["id"] in x["payment_item_ids"])
@@ -82,7 +82,7 @@ def test_a_bank_fee_is_an_exception_that_a_second_approver_settles(client, H, us
     assert client.post(f"/api/v1/bank-lines/{line['id']}/decide", headers=clerk, json=why).status_code == 403
     ok = client.post(f"/api/v1/bank-lines/{line['id']}/decide", headers=other, json=why)
     assert ok.status_code == 200 and ok.json()["status"] == "resolved"
-    assert client.get(f"/api/v1/payment-items/{item['id']}", headers=H).json()["status"] == "confirmed"
+    assert client.get(f"/api/v1/payment-items/{item['id']}", headers=boss).json()["status"] == "confirmed"
 
 
 def test_money_coming_back_returns_the_payment(client, H, tmp_path):

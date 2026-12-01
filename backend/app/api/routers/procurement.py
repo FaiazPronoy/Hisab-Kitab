@@ -9,20 +9,22 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app.api.deps import Actor, get_actor
+from app.api.deps import Actor, get_actor, uploads_on
 from app.core.config import get_settings
 from app.db.models import Document, GoodsReceipt, GoodsReceiptLine, Invoice, PurchaseOrderLine
 from app.db.session import get_db
 from app.pipeline import procurement, sheets
+from app.pipeline.ingest import IngestError
 from app.pipeline.process import revalidate, sync_doc_status
 from app.pipeline.reconcile.statements import StatementError
 from app.pipeline.validate import three_way
 from app.pipeline.validate.po import norm_po
 
 router = APIRouter(tags=["three-way match"])
+MAX_VALUE = Decimal("1e12")  # fits NUMERIC(18,4) with room for sums
 
 
 def recheck(db, keys: set[str]) -> int:
@@ -53,17 +55,23 @@ def _rows(filename: str, data: bytes) -> list[list]:
     raise HTTPException(422, "Upload a CSV or an XLSX file.")
 
 
-@router.post("/procurement/upload", status_code=201)
-async def upload(kind: str = Form(...), file: UploadFile = File(...), db: Session = Depends(get_db), actor: Actor = Depends(get_actor)):
+@router.post("/procurement/upload", status_code=201, dependencies=[Depends(uploads_on)])
+def upload(kind: str = Form(...), file: UploadFile = File(...), db: Session = Depends(get_db), actor: Actor = Depends(get_actor)):
     """kind: po_lines or grns."""
     if kind not in ("po_lines", "grns"):
         raise HTTPException(422, "kind must be po_lines or grns.")
     name = file.filename or "upload"
     try:
-        recs = procurement.parse(_rows(name, await file.read()), kind, name)
+        recs = procurement.parse(_rows(name, file.file.read(get_settings().max_upload_mb * 1024 * 1024 + 1)), kind, name)
     except StatementError as e:
         raise HTTPException(422, str(e))
+    except IngestError as e:
+        raise HTTPException(422, e.message)
+    if any(abs(r["quantity"]) >= MAX_VALUE or abs(r.get("unit_price") or 0) >= MAX_VALUE for r in recs):
+        raise HTTPException(422, "A quantity or price in this file is too large to be real.")
     if kind == "po_lines":
+        # a purchase order uploaded again replaces its lines, so ordered quantities are never doubled
+        db.execute(delete(PurchaseOrderLine).where(PurchaseOrderLine.po_key.in_({r["po_key"] for r in recs})))
         for r in recs:
             db.add(PurchaseOrderLine(po_key=r["po_key"], po_number=r["po_number"][:100], supplier_name=r["supplier_name"],
                                      description=r["description"], quantity=r["quantity"], unit_price=r["unit_price"],
@@ -71,12 +79,12 @@ async def upload(kind: str = Form(...), file: UploadFile = File(...), db: Sessio
     else:
         by_grn: dict = {}
         for r in recs:
-            by_grn.setdefault((r["grn_number"], r["po_key"]), []).append(r)
+            by_grn.setdefault((r["grn_number"][:100], r["po_key"]), []).append(r)
         for (number, key), lines in by_grn.items():
             g = db.scalar(select(GoodsReceipt).where(GoodsReceipt.grn_number == number, GoodsReceipt.po_key == key))
             if g is not None:
                 continue  # the same receipt uploaded again adds nothing
-            g = GoodsReceipt(grn_number=number[:100], po_key=key, po_number=lines[0]["po_number"][:100], supplier_name=lines[0]["supplier_name"],
+            g = GoodsReceipt(grn_number=number, po_key=key, po_number=lines[0]["po_number"][:100], supplier_name=lines[0]["supplier_name"],
                              received_on=lines[0]["received_on"], source=lines[0]["source"])
             g.lines = [GoodsReceiptLine(description=ln["description"], quantity=ln["quantity"]) for ln in lines]
             db.add(g)
@@ -88,13 +96,13 @@ async def upload(kind: str = Form(...), file: UploadFile = File(...), db: Sessio
 
 class LineIn(BaseModel):
     description: str = Field(min_length=1, max_length=500)
-    quantity: Decimal = Field(gt=0)
+    quantity: Decimal = Field(gt=0, lt=MAX_VALUE, decimal_places=4)
 
 
 class ReceiptIn(BaseModel):
     grn_number: str = Field(min_length=1, max_length=100)
     po_number: str = Field(min_length=1, max_length=100)
-    supplier_name: str | None = None
+    supplier_name: str | None = Field(None, max_length=255)
     received_on: date | None = None
     lines: list[LineIn] = Field(min_length=1)
 
@@ -102,6 +110,8 @@ class ReceiptIn(BaseModel):
 @router.post("/goods-receipts", status_code=201)
 def enter_receipt(body: ReceiptIn, db: Session = Depends(get_db), actor: Actor = Depends(get_actor)):
     key = norm_po(body.po_number)
+    if not key:
+        raise HTTPException(422, "The purchase order number needs letters or digits.")
     if db.scalar(select(GoodsReceipt).where(GoodsReceipt.grn_number == body.grn_number.strip(), GoodsReceipt.po_key == key)):
         raise HTTPException(409, "This goods received note is already recorded for that purchase order.")
     g = GoodsReceipt(grn_number=body.grn_number.strip(), po_key=key, po_number=body.po_number.strip(), supplier_name=body.supplier_name,

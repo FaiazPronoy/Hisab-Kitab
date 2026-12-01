@@ -19,12 +19,12 @@ from decimal import Decimal
 
 from sqlalchemy import select
 
-from app.db.models import ApprovalRule, Delegation, Invoice, InvoiceApproval, InvoiceNote, User
+from app.db.models import ApprovalRule, Correction, Delegation, Invoice, InvoiceApproval, InvoiceNote, User
 
 
 @dataclass
 class Step:
-    role: str | None  # "approver" or "clerk": anyone with that role
+    role: str | None  # "approver": an approver; "reviewer": anyone signed in
     user_id: int | None  # or one named person
 
     def describe(self, db) -> str:
@@ -64,7 +64,8 @@ def delegators(db, user_id: int | None, today: date) -> list[int]:
         return []
     rows = db.scalars(select(Delegation).where(Delegation.to_user_id == user_id, Delegation.starts_on <= today,
                                                Delegation.ends_on >= today))
-    return [d.from_user_id for d in rows]
+    active = set(db.scalars(select(User.id).where(User.active.is_(True))))
+    return [d.from_user_id for d in rows if d.from_user_id in active]
 
 
 def can_take(db, step: Step, actor_role: str, actor_id: int | None, today: date) -> tuple[bool, int | None]:
@@ -87,6 +88,17 @@ def given(db, inv: Invoice) -> list[InvoiceApproval]:
     return list(db.scalars(select(InvoiceApproval).where(InvoiceApproval.invoice_id == inv.id).order_by(InvoiceApproval.step)))
 
 
+def void(db, inv: Invoice, by_name: str, by_id: int | None) -> int:
+    """Removes every step given so far, after a change to the invoice. The audit log keeps who gave them."""
+    rows = given(db, inv)
+    for a in rows:
+        db.add(Correction(invoice_id=inv.id, field="approval", old_value=f"step {a.step}", new_value="withdrawn",
+                          reason=f"given by {a.user_name}; the invoice was changed afterwards", corrected_by=by_name, corrected_by_id=by_id))
+        db.delete(a)
+    db.flush()
+    return len(rows)
+
+
 def record(db, inv: Invoice, actor_name: str, actor_id: int | None, actor_role: str, today: date | None = None) -> dict:
     """Records the actor's approval for the next step, or explains why not.
     Returns {"done": bool, "step": n, "of": total, "waiting_for": str|None, "error": str|None}."""
@@ -95,7 +107,11 @@ def record(db, inv: Invoice, actor_name: str, actor_id: int | None, actor_role: 
     need = steps(rule)
     done = given(db, inv)
     n = len(done)
-    if n >= len(need):
+    if n >= len(need):  # the rule was shortened after the steps were given; whoever finishes must still be allowed to
+        ok, _ = can_take(db, need[-1], actor_role, actor_id, today)
+        if not ok:
+            return {"done": False, "step": len(need), "of": len(need), "waiting_for": need[-1].describe(db),
+                    "error": f"The last approval needs {need[-1].describe(db)}."}
         return {"done": True, "step": n, "of": len(need), "waiting_for": None, "error": None}
     step = need[n]
     ok, behalf = can_take(db, step, actor_role, actor_id, today)
