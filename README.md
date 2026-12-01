@@ -7,7 +7,7 @@ Every extracted value points to the line it came from on the page. If the system
 
 | | |
 |---|---|
-| **Type** | Take-home project, solo (not for a course) |
+| **Type** | Personal project, solo |
 | **Made by** | Faiaz Abrar Zaman Pronoy |
 | **History** | Built in November 2026: the pipeline in five days, then reviewer roles, supplier memory and payments, then Bangladeshi VAT invoices, payment runs, accounting export and the rest of the AP workflow |
 | **Docs** | [Architecture](docs/architecture.md), [Database schema](docs/schema.md), [API](docs/api.md), [Accounting export](docs/accounting-export.md), [Design decisions](DECISIONS.md), [Evaluation](EVALUATION.md) |
@@ -343,5 +343,5 @@ scripts/             demo seed, reviewer accounts, large-file benchmark
 ## Licence
 
 Copyright 2026 Faiaz Abrar Zaman Pronoy. All rights reserved.
-You may read the code and run it to evaluate it. You may not copy it, hand it in
+You may read the code and run it for yourself. You may not copy it, present it
 as your own work, or publish it. See [LICENSE](LICENSE).
