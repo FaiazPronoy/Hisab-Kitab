@@ -48,7 +48,7 @@ export default function Search() {
 
   return (
     <>
-      <PageTitle title={t("Search", "খুঁজুন")} sub={t("By invoice number, supplier or what was bought", "ইনভয়েস নম্বর, সরবরাহকারী বা কী কেনা হয়েছে দিয়ে")} />
+      <PageTitle title={t("Search", "খুঁজুন")} />
       <form onSubmit={run} className="mb-6">
         <Sheet className="p-3">
           <div className="flex flex-wrap gap-2">

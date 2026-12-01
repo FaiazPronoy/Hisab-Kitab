@@ -88,7 +88,12 @@ function Links({ session, onPick }: { session: Session; onPick?: () => void }) {
 function Me({ session }: { session: Session }) {
   const { t, lang, setLang } = useLang();
   const [dark, setDark] = useState(false);
-  useEffect(() => setDark(isDark()), []);
+  useEffect(() => {
+    const read = () => setDark(isDark());
+    read();
+    window.addEventListener("hk-theme", read);
+    return () => window.removeEventListener("hk-theme", read);
+  }, []);
   const link = "text-[13px] text-cobalt underline-offset-4 hover:underline max-lg:py-2";
   return (
     <div className="border-t border-rule pt-3">

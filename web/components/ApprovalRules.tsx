@@ -93,7 +93,9 @@ export default function ApprovalRules({ people }: { people: Person[] }) {
           {msg && <span className={clsx(msg.bad ? "text-failed" : "text-ink2")} role="status">{msg.text}</span>}
         </div>
         {(delegations.data || []).length > 0 && (
-          <ul className="mt-3 text-ink2">{(delegations.data || []).map((x) => <li key={x.id}>{name(x.from_user_id)} {t("to", "থেকে")} {name(x.to_user_id)}, <span className="num">{x.starts_on}</span> {t("to", "থেকে")} <span className="num">{x.ends_on}</span></li>)}</ul>
+          <ul className="mt-3 text-ink2">{(delegations.data || []).map((x) => <li key={x.id} className="flex flex-wrap items-center gap-x-3"><span>{name(x.from_user_id)} {t("to", "থেকে")} {name(x.to_user_id)}, <span className="num">{x.starts_on}</span> {t("to", "থেকে")} <span className="num">{x.ends_on}</span></span>
+            <Button variant="quiet" pending={busy === `end${x.id}`} disabled={!!busy}
+              onClick={() => run(`end${x.id}`, () => raw(`/delegations/${x.id}`, { method: "DELETE" }), t("Approvals are back with their owner.", "অনুমোদন আবার আগের জনের কাছে।"))}>{t("End now", "এখনই শেষ")}</Button></li>)}</ul>
         )}
       </div>
     </Sheet>

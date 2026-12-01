@@ -28,7 +28,26 @@ def summary(db: Session = Depends(get_db)):
     llm = db.execute(select(func.count(), func.coalesce(func.sum(LlmCall.cost), 0),
                             func.coalesce(func.sum(LlmCall.tokens_in + LlmCall.tokens_out), 0))
                      .where(LlmCall.cached.is_(False))).one()
+    weeks = db.execute(text("""
+        SELECT to_char(w, 'YYYY-MM-DD') AS week,
+               count(*) FILTER (WHERE i.status = 'needs_review') AS needs_review,
+               count(*) FILTER (WHERE i.status = 'auto_validated') AS auto_validated,
+               count(*) FILTER (WHERE i.status = 'approved') AS approved
+        FROM generate_series(date_trunc('week', now()) - interval '11 weeks', date_trunc('week', now()), interval '1 week') w
+        LEFT JOIN invoices i ON i.created_at >= w AND i.created_at < w + interval '1 week'
+        GROUP BY w ORDER BY w""")).mappings().all()
+    took = db.execute(text("""
+        SELECT CASE WHEN h < 1 THEN 'hour' WHEN h < 24 THEN 'day' WHEN h < 72 THEN 'three_days' WHEN h < 168 THEN 'week' ELSE 'longer' END AS key,
+               count(*) AS n
+        FROM (SELECT extract(epoch FROM approved_at - created_at) / 3600 AS h FROM invoices WHERE approved_at IS NOT NULL) x GROUP BY 1""")).all()
+    took = {r.key: r.n for r in took}
+    checks = db.execute(text("""
+        SELECT rule_code, count(*) AS n, (array_agg(severity ORDER BY array_position(ARRAY['critical','error','warning','info'], severity::text)))[1] AS severity
+        FROM validation_results GROUP BY rule_code ORDER BY n DESC, rule_code LIMIT 8""")).mappings().all()
     return {
+        "weekly": [dict(r) for r in weeks],
+        "approval_times": [{"key": k, "n": took.get(k, 0)} for k in ("hour", "day", "three_days", "week", "longer")],
+        "top_checks": [dict(r) for r in checks],
         "documents": docs, "invoices": invs,
         "success_rate": round(ok / denom, 4), "failure_rate": round(docs.get("failed", 0) / denom, 4),
         "completed_with_errors_rate": round(docs.get("completed_with_errors", 0) / denom, 4),

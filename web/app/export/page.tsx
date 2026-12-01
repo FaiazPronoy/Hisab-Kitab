@@ -42,7 +42,7 @@ export default function Export() {
 
   return (
     <>
-      <PageTitle title={t("Export to accounts", "হিসাবে তুলুন")} sub={t("Approved and paid invoices, as a spreadsheet or as Tally vouchers", "অনুমোদিত আর পরিশোধিত ইনভয়েস, স্প্রেডশিট বা Tally ভাউচার হিসেবে")} />
+      <PageTitle title={t("Export to accounts", "হিসাবে তুলুন")} />
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
         <Sheet className="p-5">
           <fieldset>

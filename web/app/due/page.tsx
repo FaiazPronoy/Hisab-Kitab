@@ -4,7 +4,7 @@ import clsx from "clsx";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { AgeingBar, DueStrip } from "@/components/Charts";
+import { AgeingGrid, DueStrip } from "@/components/Charts";
 import { InTaka, type BdtTotals } from "@/components/FxRates";
 import { Button, ErrorNote, Loading, Money, PageTitle, Sheet, Status, inputCls } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -86,7 +86,7 @@ export default function Due() {
   const router = useRouter();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["payables"], queryFn: () => api<Payables>("/payables") });
-  const ageing = useQuery({ queryKey: ["ageing", "due-page"], queryFn: () => api<{ currencies: Record<string, { totals: Record<string, string> }> }>("/reports/ageing") });
+  const ageing = useQuery({ queryKey: ["ageing", "due-page"], queryFn: () => api<{ currencies: Record<string, { totals: Record<string, string>; total: string }> }>("/reports/ageing") });
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [when, setWhen] = useState(plus(2));
   const [busy, setBusy] = useState(false);
@@ -124,16 +124,10 @@ export default function Due() {
     cell.amount = (Math.round(cell.amount * 100) + cents) / 100;
   }
 
-  const bars = Object.entries(ageing.data?.currencies || {});
+  const aged = ageing.data?.currencies || {};
   return (
     <>
       {head}
-      {(bars.length > 0 || Object.keys(strip).length > 0) && (
-        <div className="mb-6 grid gap-x-10 gap-y-5 md:grid-cols-2">
-          {bars.map(([ccy, b]) => <AgeingBar key={ccy} ccy={ccy} totals={b.totals} />)}
-          {Object.entries(strip).map(([ccy, days]) => <DueStrip key={`s${ccy}`} ccy={ccy} days={days} />)}
-        </div>
-      )}
       {/* the money the team owes, one line per question, before the detail */}
       <Sheet className="mb-6">
         <table className="tbl text-sm">
@@ -162,6 +156,18 @@ export default function Due() {
         )}
       </Sheet>
 
+      {Object.keys(aged).length > 0 && (
+        <Sheet className="mb-6" title={t("By days past due", "মেয়াদ পেরোনোর দিন অনুযায়ী")}
+          meta={t("invoices with no due date count from their own date", "শেষ তারিখ না থাকলে ইনভয়েসের তারিখ থেকে গোনা")}>
+          <AgeingGrid currencies={aged} />
+        </Sheet>
+      )}
+      {Object.keys(strip).length > 0 && (
+        <div className="mb-6 grid gap-x-10 gap-y-5 md:grid-cols-2">
+          {Object.entries(strip).map(([ccy, days]) => <DueStrip key={ccy} ccy={ccy} days={days} />)}
+        </div>
+      )}
+
       {/* the run being planned sits above the lists, never over a row */}
       {picked.size > 0 && (
         <div className="mb-6 flex flex-wrap items-center gap-3 rounded-[4px] border border-cobalt/40 bg-sheet px-4 py-3">
@@ -189,7 +195,7 @@ export default function Due() {
                         <Link href={`/invoices/${r.id}`} className="font-medium text-ink underline-offset-4 hover:text-cobalt hover:underline">{r.supplier_name || t("Unknown supplier", "অজানা সরবরাহকারী")}</Link>
                         <span className="num ml-2 text-xs text-muted">{r.invoice_number}</span>
                         {r.duplicate_of && (
-                          <Link href={`/compare?left=${r.id}&right=${r.duplicate_of.id}`} className="mt-0.5 block text-[13px] text-review underline-offset-4 hover:underline">
+                          <Link href={`/compare?left=${r.id}&right=${r.duplicate_of.id}`} className="mt-0.5 block py-0.5 text-[13px] text-review underline-offset-4 hover:underline">
                             {t("Possible copy of", "সম্ভাব্য কপি:")} <span className="num">{r.duplicate_of.invoice_number || t("another invoice", "অন্য ইনভয়েস")}</span>{t(", not counted", ", মোটে ধরা হয়নি")}
                           </Link>
                         )}

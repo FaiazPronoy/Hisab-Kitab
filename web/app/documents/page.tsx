@@ -28,7 +28,7 @@ export default function Documents() {
 
   return (
     <>
-      <PageTitle title={t("Documents", "ডকুমেন্ট")} sub={t("Newest first", "নতুনগুলো আগে")} />
+      <PageTitle title={t("Documents", "ডকুমেন্ট")} />
       {/* status filters are the folder's index tabs; the chosen one joins the sheet below */}
       <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
         <div className="relative z-[1] -mb-px flex w-max gap-1" role="tablist" aria-label={t("Filter by status", "অবস্থা দিয়ে বাছুন")}>

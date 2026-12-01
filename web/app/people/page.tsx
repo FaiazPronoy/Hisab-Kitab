@@ -111,7 +111,7 @@ export default function People() {
   const { t } = useLang();
   const session = useSession();
   const q = useQuery({ queryKey: ["people"], queryFn: () => api<Person[]>("/users"), enabled: !!session?.is_admin });
-  const head = <PageTitle title={t("People", "লোকজন")} sub={t("Who can review and approve, and up to what amount", "কে রিভিউ আর অনুমোদন করতে পারেন, কত অঙ্ক পর্যন্ত")} />;
+  const head = <PageTitle title={t("People", "লোকজন")} />;
   if (session && !session.is_admin) return <>{head}<ErrorNote>{t("Only an admin can manage people.", "শুধু অ্যাডমিন লোকজন সামলাতে পারেন।")}</ErrorNote></>;
   return (
     <>

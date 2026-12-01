@@ -117,7 +117,7 @@ function Welcome({ sys }: { sys: System }) {
   return (
     <section className="grid items-center gap-x-16 gap-y-12 py-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]" aria-labelledby="welcome-h">
       <div className="max-w-[46rem]">
-      <h1 id="welcome-h" className="text-[30px] font-semibold tracking-[-0.025em]">{t("Nothing has arrived yet.", "এখনো কিছু আসেনি।")}</h1>
+      <h1 id="welcome-h" className="text-[30px] font-semibold tracking-[-0.025em]">{t("No invoices yet", "এখনো কোনো ইনভয়েস নেই")}</h1>
       <p className="mt-3 max-w-[56ch] text-base text-ink2">
         {t("Invoices that arrive by upload or email land here. Hisab Kitab reads each one, checks every value against its page, and keeps the doubtful ones for a reviewer.",
           "আপলোড বা ইমেইলে আসা ইনভয়েস এখানে আসে। হিসাব কিতাব প্রতিটি পড়ে, প্রতিটি মান তার পাতার সাথে মিলিয়ে দেখে, আর সন্দেহজনকগুলো রিভিউয়ারের জন্য রাখে।")}
@@ -126,7 +126,7 @@ function Welcome({ sys }: { sys: System }) {
         <Button onClick={start} pending={loading}>{loading ? t("Loading the demo batch", "ডেমো ব্যাচ লোড হচ্ছে") : t("Load the demo batch", "ডেমো ব্যাচ লোড করুন")}</Button>
         <span className="text-[13px] text-muted">{t("About 15 files: clean, scanned and broken PDFs, a wrong total, new bank details, a ledger, purchase orders and Bangladeshi VAT invoices", "প্রায় ১৫টি ফাইল: পরিষ্কার, স্ক্যান আর ভাঙা PDF, ভুল যোগফল, নতুন ব্যাংক তথ্য, লেজার, ক্রয় আদেশ আর বাংলাদেশি ভ্যাট চালান")}</span>
       </div>
-      {loading && <p className="mt-3 text-sm text-ink2" role="status">{t("Reading the files. The pile fills in as each one is finished.", "ফাইলগুলো পড়া হচ্ছে। প্রতিটি শেষ হলেই স্তূপে যোগ হবে।")}</p>}
+      {loading && <p className="mt-3 text-sm text-ink2" role="status">{t("Reading the files. Each one appears here when it is finished.", "ফাইলগুলো পড়া হচ্ছে। প্রতিটি শেষ হলে এখানে আসবে।")}</p>}
       {(err || sys.demo.error) && <p className="mt-3 text-sm text-failed" role="alert">{err || sys.demo.error}</p>}
       <div className="mt-8 border-t border-rule pt-4"><Extractor sys={sys} /></div>
       </div>
@@ -142,14 +142,14 @@ function problemLine(i: InvoiceSummary, t: (en: string, bn: string) => string, l
   return <span className="text-review">{t(`${warn} to check`, `${bnNum(warn, lang)}টি দেখার`)}</span>;
 }
 
-/** the review pile: the invoice on top is shown as its own first page, the rest sit under it */
+/** the review queue: the next invoice is shown as its own first page, the rest are listed under it */
 function Pile() {
   const { t, lang } = useLang();
   const q = useQuery({ queryKey: ["queue"], queryFn: () => api<(InvoiceSummary & { filename?: string })[]>("/review-queue?limit=200"), refetchInterval: 5000 });
   const rows = q.data || [];
   if (q.isLoading) return <Sheet><p className="px-4 py-4 text-sm text-muted">{t("Loading", "লোড হচ্ছে")}</p></Sheet>;
   if (q.isError) return <Sheet><p className="px-4 py-4 text-sm text-failed">{t("The review list did not load.", "রিভিউ তালিকা লোড হয়নি।")} <button type="button" className="underline" onClick={() => q.refetch()}>{t("Try again", "আবার চেষ্টা")}</button></p></Sheet>;
-  if (!rows.length) return <Sheet><p className="px-5 py-6 text-base text-ink2">{t("The pile is empty. Every invoice that came in passed its checks or has been approved.", "স্তূপ খালি। যত ইনভয়েস এসেছে, সব যাচাই পাস করেছে বা অনুমোদিত।")}</p></Sheet>;
+  if (!rows.length) return <Sheet><p className="px-5 py-6 text-base text-ink2">{t("Nothing needs review. Every invoice on file passed its checks or has been approved.", "রিভিউ করার কিছু নেই। সব ইনভয়েস যাচাই পাস করেছে বা অনুমোদিত।")}</p></Sheet>;
   const [top, ...rest] = rows;
   return <PileView top={top} rest={rest} all={rows.length} />;
 }
@@ -164,7 +164,7 @@ function PileView({ top, rest, all }: { top: InvoiceSummary & { filename?: strin
   const box: number[] | undefined = first ? detail.data.fields[first.field].bbox : undefined;
   return (
     <section aria-labelledby="pile-h">
-      <Tab><span id="pile-h">{t("On top of the pile", "স্তূপের উপরে")}</span></Tab>
+      <Tab><span id="pile-h">{t("Needs review", "রিভিউ দরকার")}</span><span className="num ml-2 text-xs font-normal text-muted">{bnNum(all, lang)}</span></Tab>
       <div className="relative">
         {/* the next two invoices peek out from under the top one */}
         {rest.slice(0, 2).map((r, k) => (
@@ -190,7 +190,7 @@ function PileView({ top, rest, all }: { top: InvoiceSummary & { filename?: strin
       </div>
       {rest.length > 0 && (
         <div className="mt-8">
-          <h3 className="mb-2 text-sm font-semibold text-ink2">{t(`Under it, ${rest.length} more`, `এর নিচে আরও ${bnNum(rest.length, lang)}টি`)}</h3>
+          <h3 className="mb-2 text-sm font-semibold text-ink2">{t("Next in the queue", "তালিকায় এর পরে")}</h3>
           <ul className="border-t border-rule">
             {rest.slice(0, 8).map((i) => (
               <li key={i.id} className="border-b border-rule">
@@ -252,17 +252,11 @@ export default function Inbox() {
     }
   };
 
-  // every hook runs on every render, before any early return
-  const m = useQuery({ queryKey: ["metrics"], queryFn: () => api<any>("/metrics/summary"), refetchInterval: 15000 });
   if (sys.data && sys.data.documents === 0 && rows.length === 0) return <Welcome sys={sys.data} />;
-  const waiting = m.data?.needs_review ?? 0;
-  const unpaid = m.data?.approved_unpaid ?? 0;
 
   return (
     <>
-      <PageTitle title={t("Inbox", "ইনবক্স")} sub={m.data ? t(
-        `${waiting} ${waiting === 1 ? "invoice waits" : "invoices wait"} for a reviewer, and ${unpaid} approved ${unpaid === 1 ? "invoice is" : "invoices are"} not paid yet`,
-        `${bnNum(waiting, lang)}টি ইনভয়েস রিভিউর অপেক্ষায়, আর ${bnNum(unpaid, lang)}টি অনুমোদিত ইনভয়েস এখনো পরিশোধ হয়নি`) : undefined} />
+      <PageTitle title={t("Inbox", "ইনবক্স")} />
       <DemoTour />
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-10 xl:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
         <Pile />

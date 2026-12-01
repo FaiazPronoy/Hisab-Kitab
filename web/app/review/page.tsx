@@ -38,7 +38,6 @@ export default function ReviewQueue() {
   return (
     <>
       <PageTitle title={t("To review", "রিভিউ বাকি")}
-        sub={t("Worst problems first", "সবচেয়ে গুরুতর সমস্যা আগে")}
         right={rows.length > 0 ? <Link href={`/invoices/${rows[0].id}`} className="inline-flex h-9 items-center rounded-[2px] bg-ink px-3.5 text-sm font-medium text-on-ink no-underline hover:bg-ink2 max-sm:h-11">{t("Open the first one", "প্রথমটা খুলুন")}</Link> : null} />
       {result && (
         <div className="mb-4 rounded-[4px] border border-rule bg-sheet px-4 py-3 text-sm" role="status">

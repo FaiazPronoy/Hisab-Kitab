@@ -239,3 +239,12 @@ def test_only_an_approver_sets_withholding_and_it_is_logged(client, H, users_and
 def test_a_bad_page_size_is_a_clear_error(client, H):
     for url in ("/api/v1/invoices?limit=-1", "/api/v1/invoices?offset=-1", "/api/v1/review-queue?limit=0"):
         assert client.get(url, headers=H).status_code == 422, url
+
+
+def test_the_numbers_page_gets_its_series(client, H, tmp_path):
+    _approved(client, H, tmp_path, 4800)
+    m = client.get("/api/v1/metrics/summary", headers=H).json()
+    assert len(m["weekly"]) == 12 and m["weekly"][-1]["approved"] >= 1
+    assert {x["key"]: x["n"] for x in m["approval_times"]}["hour"] >= 1
+    counts = [c["n"] for c in m["top_checks"]]
+    assert counts == sorted(counts, reverse=True) and len(counts) <= 8

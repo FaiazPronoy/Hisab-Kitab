@@ -43,7 +43,7 @@ export default function Ask() {
   };
   return (
     <>
-      <PageTitle title={t("Ask the ledger", "খাতাকে জিজ্ঞেস করুন")} sub={t("A question picks one of a few fixed reports. You see the rows and the filter that was used.", "প্রশ্ন থেকে কয়েকটি নির্দিষ্ট রিপোর্টের একটি বাছা হয়। সারি আর ব্যবহৃত ফিল্টার দেখানো হয়।")} />
+      <PageTitle title={t("Ask the ledger", "খাতাকে জিজ্ঞেস করুন")} />
       <form onSubmit={submit} className="mb-6 flex flex-wrap items-end gap-3">
         <label className="min-w-0 flex-1 text-[13px] text-ink2">{t("Your question, in English or Bangla", "আপনার প্রশ্ন, ইংরেজি বা বাংলায়")}
           <input value={q} maxLength={300} onChange={(e) => setQ(e.target.value)} className={`${inputCls} mt-1 block w-full`} placeholder={EXAMPLES[0]} />

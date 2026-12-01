@@ -279,3 +279,7 @@ mark {
     animation-duration: 2s;
   }
 }
+
+/* every control is at least 24px tall to hit, however small its text */
+button { min-height: 24px; }
+@media (max-width: 639px) { button { min-height: 32px; } }

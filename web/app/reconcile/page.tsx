@@ -43,7 +43,7 @@ export default function Reconcile() {
 
   return (
     <>
-      <PageTitle title={t("Match ledger", "লেজার মেলান")} sub={t("Compare a payment ledger with the invoices on file", "পেমেন্ট লেজার ফাইলে থাকা ইনভয়েসের সাথে মেলান")} />
+      <PageTitle title={t("Match ledger", "লেজার মেলান")} />
       <Sheet className="mb-6 flex flex-wrap items-center gap-3 p-3">
         <label htmlFor="ledger" className="pl-1 text-sm text-muted">{t("Ledger", "লেজার")}</label>
         <select id="ledger" value={ledger} onChange={(e) => setLedger(e.target.value)} className={`${inputCls} min-w-0 flex-1 sm:max-w-sm`} disabled={sheets.isLoading}>

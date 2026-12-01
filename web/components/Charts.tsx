@@ -1,4 +1,5 @@
 "use client";
+import { Money } from "@/components/ui";
 import { formatMoney } from "@/lib/money";
 import { useLang } from "@/lib/i18n";
 
@@ -6,41 +7,45 @@ const BUCKETS = ["current", "1_30", "31_60", "61_90", "over_90"] as const;
 const LABEL: Record<string, [string, string]> = {
   current: ["Current", "চলতি"], "1_30": ["1 to 30", "১-৩০"], "31_60": ["31 to 60", "৩১-৬০"], "61_90": ["61 to 90", "৬১-৯০"], over_90: ["Over 90", "৯০+"],
 };
-// older debt in a stronger warning tone; current debt stays neutral
-const FILL: Record<string, string> = {
-  current: "var(--color-rule)", "1_30": "var(--color-review-wash)", "31_60": "var(--color-review)",
-  "61_90": "var(--color-failed-wash)", over_90: "var(--color-failed)",
-};
+// one hue that only gets stronger with age, light enough for ink figures on top in both themes
+const TINT: Record<string, number> = { current: 0, "1_30": 8, "31_60": 16, "61_90": 26, over_90: 38 };
+const tint = (b: string) => (TINT[b] ? `color-mix(in oklab, var(--color-failed) ${TINT[b]}%, var(--color-sheet))` : undefined);
 
-/** what is owed in one currency, as one bar split by how long it is past due, with the figures printed on it */
-export function AgeingBar({ ccy, totals }: { ccy: string; totals: Record<string, string> }) {
+/** what is owed per currency and by how long it is past due; each row adds up to what is owed after credit notes */
+export function AgeingGrid({ currencies }: { currencies: Record<string, { totals: Record<string, string>; total: string }> }) {
   const { t } = useLang();
-  const parts = BUCKETS.map((b) => ({ b, v: Math.max(0, Number(totals[b] || 0)) })).filter((p) => p.v > 0);
-  const sum = parts.reduce((a, p) => a + p.v, 0);
-  if (!sum) return null;
-  let x = 0;
+  const rows = Object.entries(currencies);
+  if (!rows.length) return null;
+  // a bucket nobody is in takes no room, so the late ones stay in view on a phone
+  const shown = BUCKETS.filter((b) => rows.some(([, r]) => Number(r.totals[b] || 0)));
   return (
-    <figure className="min-w-0">
-      <figcaption className="mb-1 text-[13px] text-ink2"><span className="num font-medium text-ink">{ccy}</span> {t("by days past due", "মেয়াদ পেরোনোর দিন অনুযায়ী")}</figcaption>
-      <svg viewBox="0 0 1000 44" preserveAspectRatio="none" className="block h-6 w-full" role="img"
-        aria-label={parts.map((p) => `${t(LABEL[p.b][0], LABEL[p.b][1])}: ${formatMoney(String(p.v), ccy).text}`).join("; ")}>
-        {parts.map((p) => {
-          const w = (p.v / sum) * 1000;
-          const r = <rect key={p.b} x={x} y={0} width={Math.max(w - 2, 1)} height={44} fill={FILL[p.b]} />;
-          x += w;
-          return r;
-        })}
-      </svg>
-      {/* labels sit under the bar in HTML so they never stretch with it */}
-      <div className="mt-1 flex text-[12px]">
-        {parts.map((p) => (
-          <div key={p.b} style={{ width: `${(p.v / sum) * 100}%` }} className="min-w-0 pr-1">
-            <span className="block truncate text-ink2" title={t(LABEL[p.b][0], LABEL[p.b][1])}>{t(LABEL[p.b][0], LABEL[p.b][1])}</span>
-            <span className="num block truncate text-ink" style={{ color: p.b === "over_90" || p.b === "61_90" ? "var(--color-failed)" : undefined }}>{formatMoney(String(p.v), ccy).text}</span>
-          </div>
-        ))}
-      </div>
-    </figure>
+    <div className="overflow-x-auto">
+      <table className="tbl text-sm">
+        <thead>
+          <tr>
+            <th>{t("Currency", "মুদ্রা")}</th>
+            {shown.map((b) => <th key={b} className="r">{t(LABEL[b][0], LABEL[b][1])}</th>)}
+            <th className="r">{t("Total", "মোট")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(([ccy, r]) => (
+            <tr key={ccy}>
+              <td className="num font-medium">{ccy}</td>
+              {shown.map((b) => {
+                const v = Number(r.totals[b] || 0);
+                return (
+                  <td key={b} className="r" style={v > 0 ? { background: tint(b) } : undefined}>
+                    {v ? <Money v={r.totals[b]} ccy={ccy} code={false} /> : <span className="text-muted">-</span>}
+                  </td>
+                );
+              })}
+              <td className="r font-semibold"><Money v={r.total} ccy={ccy} code={false} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -98,6 +103,47 @@ export function SupplierTotals({ ccy, points, usual }: { ccy: string; points: Po
         {t("Shaded: the usual range of approved invoices; dashed: the middle. A red dot is over three times the middle.",
           "ছায়া: অনুমোদিত ইনভয়েসের সাধারণ সীমা; ড্যাশ: মাঝামাঝি। লাল বিন্দু মাঝামাঝির তিন গুণের বেশি।")}
       </figcaption>
+    </figure>
+  );
+}
+
+/** one bar per line, with the figure beside it; the longest bar is the largest value */
+export function Bars({ rows, label }: { rows: { key: string; name: string; n: number; tone?: string }[]; label: string }) {
+  const max = Math.max(...rows.map((r) => r.n), 1);
+  return (
+    <ul className="px-4 py-3" aria-label={label}>
+      {rows.map((r) => (
+        <li key={r.key} className="grid grid-cols-[minmax(0,11rem)_minmax(0,1fr)_2.5rem] items-center gap-3 py-1 text-[13px] max-sm:grid-cols-[minmax(0,8rem)_minmax(0,1fr)_2rem]">
+          <span className="truncate text-ink2" title={r.name}>{r.name}</span>
+          <span aria-hidden className="h-3"><span className="block h-full" style={{ width: r.n ? `${Math.max((r.n / max) * 100, 1.5)}%` : 0, background: r.tone || "var(--color-cobalt)" }} /></span>
+          <span className="num text-right text-ink">{r.n}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+type Week = { week: string; needs_review: number; auto_validated: number; approved: number };
+const STACK = [["approved", "var(--color-ink)"], ["auto_validated", "var(--color-passed)"], ["needs_review", "var(--color-review)"]] as const;
+
+/** invoices that arrived in each of the last twelve weeks, split by where they stand now */
+export function WeeklyInvoices({ weeks }: { weeks: Week[] }) {
+  const { t } = useLang();
+  const sum = (w: Week) => w.needs_review + w.auto_validated + w.approved;
+  const max = Math.max(...weeks.map(sum), 1);
+  return (
+    <figure className="px-4 py-4">
+      <div className="flex h-32 items-end gap-1.5 border-b border-ink" role="img"
+        aria-label={weeks.map((w) => `${w.week}: ${sum(w)}`).join("; ")}>
+        {weeks.map((w) => (
+          <div key={w.week} className="flex h-full flex-1 flex-col justify-end" title={`${w.week}: ${sum(w)}`}>
+            <span className="num text-center text-[11px] text-ink2">{sum(w) || ""}</span>
+            {STACK.map(([k, fill]) => <div key={k} style={{ height: `${(w[k] / max) * 82}%`, background: fill }} />)}
+          </div>
+        ))}
+      </div>
+      <div className="mt-1 flex justify-between text-[11px] text-muted"><span className="num">{weeks[0]?.week}</span><span className="num">{weeks[weeks.length - 1]?.week}</span></div>
+      <figcaption className="mt-1 text-[12px] text-ink2">{t("Counted in the week each invoice arrived; colours as above.", "যে সপ্তাহে ইনভয়েস এসেছে সেই সপ্তাহে গোনা; রং উপরের মতো।")}</figcaption>
     </figure>
   );
 }

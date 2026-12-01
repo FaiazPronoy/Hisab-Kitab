@@ -1,6 +1,7 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { Bars, WeeklyInvoices } from "@/components/Charts";
 import { ErrorNote, Loading, PageTitle, Sheet } from "@/components/ui";
 import { bnNum, statusLabel, useLang } from "@/lib/i18n";
 
@@ -14,6 +15,10 @@ const OUTCOME = [
   { key: "approved", fill: "var(--color-ink)", label: ["Approved by a reviewer", "রিভিউয়ার অনুমোদন করেছেন"] },
   { key: "needs_review", fill: "var(--color-review)", label: ["Waiting for a reviewer", "রিভিউয়ারের অপেক্ষায়"] },
 ];
+const TOOK: Record<string, [string, string]> = {
+  hour: ["Within an hour", "এক ঘণ্টার মধ্যে"], day: ["Within a day", "এক দিনের মধ্যে"], three_days: ["1 to 3 days", "১ থেকে ৩ দিন"],
+  week: ["3 to 7 days", "৩ থেকে ৭ দিন"], longer: ["Over a week", "এক সপ্তাহের বেশি"],
+};
 const pct = (n: number, d: number) => (d ? `${Math.round((n / d) * 100)}%` : "0%");
 /** pages are timed in whole milliseconds, so 0 means the step took less than one */
 const ms = (v: number, t: (en: string, bn: string) => string) =>
@@ -22,7 +27,7 @@ const ms = (v: number, t: (en: string, bn: string) => string) =>
 export default function Metrics() {
   const { t, lang } = useLang();
   const q = useQuery({ queryKey: ["metrics"], queryFn: () => api<any>("/metrics/summary"), refetchInterval: 10000 });
-  const head = <PageTitle title={t("Numbers", "পরিসংখ্যান")} sub={t("Counted live from this desk. The measured test results are in EVALUATION.md", "এই ডেস্ক থেকে এখনই গোনা। মাপা পরীক্ষার ফল EVALUATION.md-এ")} />;
+  const head = <PageTitle title={t("Numbers", "পরিসংখ্যান")} />;
   if (q.isLoading) return <>{head}<Loading rows={3} /></>;
   if (q.isError || !q.data) return <>{head}<ErrorNote retry={() => q.refetch()}>{t("The numbers did not load.", "পরিসংখ্যান লোড হয়নি।")}</ErrorNote></>;
   const m = q.data;
@@ -64,6 +69,23 @@ export default function Metrics() {
         )}
         </div>
       </Sheet>
+
+      <div className="mt-6 grid items-start gap-6 lg:grid-cols-2">
+        {(m.weekly || []).length > 0 && (
+          <Sheet title={t("Invoices per week", "সপ্তাহে কত ইনভয়েস")} meta={t("last 12 weeks", "গত ১২ সপ্তাহ")}><WeeklyInvoices weeks={m.weekly} /></Sheet>
+        )}
+        <Sheet title={t("Time to approve", "অনুমোদনে সময়")} meta={t("from arrival to approval", "আসা থেকে অনুমোদন")}>
+          {m.approval_times?.some((x: any) => x.n) ? (
+            <Bars label={t("Approved invoices by time taken", "সময় অনুযায়ী অনুমোদিত ইনভয়েস")} rows={m.approval_times.map((x: any) => ({ key: x.key, n: x.n, name: t(TOOK[x.key][0], TOOK[x.key][1]), tone: "var(--color-ink)" }))} />
+          ) : <p className="px-4 py-4 text-sm text-ink2">{t("No invoice has been approved yet.", "এখনো কোনো ইনভয়েস অনুমোদিত হয়নি।")}</p>}
+        </Sheet>
+        <Sheet title={t("Checks that fire most", "যে যাচাই সবচেয়ে বেশি ধরে")} className="lg:col-span-2">
+          {m.top_checks?.length ? (
+            <Bars label={t("Findings by check", "যাচাই অনুযায়ী সমস্যা")} rows={m.top_checks.map((x: any) => ({ key: x.rule_code, n: x.n, name: x.rule_code,
+              tone: x.severity === "error" || x.severity === "critical" ? "var(--color-failed)" : x.severity === "warning" ? "var(--color-review)" : "var(--color-control)" }))} />
+          ) : <p className="px-4 py-4 text-sm text-ink2">{t("No check has found a problem.", "কোনো যাচাই সমস্যা পায়নি।")}</p>}
+        </Sheet>
+      </div>
 
       <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <Sheet title={t("Time to read one page", "এক পাতা পড়তে সময়")}>
