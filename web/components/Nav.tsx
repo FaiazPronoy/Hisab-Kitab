@@ -6,8 +6,9 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import Mark from "@/components/Wordmark";
+import Switches from "@/components/Switches";
 import { useLang } from "@/lib/i18n";
-import { isDark, signOut, toggleTheme, type Session } from "@/lib/session";
+import { signOut, type Session } from "@/lib/session";
 
 type Item = { href: string; label: [string, string]; count?: "review" | "overdue" | "mentions"; admin?: boolean };
 // what each badge counts, said in words for screen readers and on hover
@@ -86,14 +87,7 @@ function Links({ session, onPick }: { session: Session; onPick?: () => void }) {
 }
 
 function Me({ session }: { session: Session }) {
-  const { t, lang, setLang } = useLang();
-  const [dark, setDark] = useState(false);
-  useEffect(() => {
-    const read = () => setDark(isDark());
-    read();
-    window.addEventListener("hk-theme", read);
-    return () => window.removeEventListener("hk-theme", read);
-  }, []);
+  const { t } = useLang();
   const link = "text-[13px] text-cobalt underline-offset-4 hover:underline max-lg:py-2";
   return (
     <div className="border-t border-rule pt-3">
@@ -103,12 +97,6 @@ function Me({ session }: { session: Session }) {
         {session.is_admin ? t(", admin", ", অ্যাডমিন") : ""}
       </p>
       <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
-        <button type="button" className={link} onClick={() => setDark(toggleTheme())}>
-          {dark ? t("Light theme", "লাইট থিম") : t("Dark theme", "ডার্ক থিম")}
-        </button>
-        <button type="button" className={link} onClick={() => setLang(lang === "bn" ? "en" : "bn")} lang={lang === "bn" ? "en" : "bn"}>
-          {lang === "bn" ? "English" : "বাংলা"}
-        </button>
         <button type="button" className={link} onClick={() => signOut()}>{t("Sign out", "সাইন আউট")}</button>
       </div>
     </div>
@@ -130,15 +118,16 @@ export default function Nav({ session }: { session: Session }) {
   return (
     <>
       <aside className="spine fixed inset-y-0 left-0 z-20 hidden w-60 flex-col overflow-y-auto border-r border-rule bg-back py-6 pl-4 lg:flex">
-        <Wordmark className="pl-3" />
+        <div className="flex items-center justify-between pr-3"><Wordmark className="pl-3" /><Switches /></div>
         <div className="mt-10 flex-1"><Links session={session} /></div>
         <div className="pr-4 pl-3"><Me session={session} /></div>
       </aside>
 
       <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-rule bg-back px-4 lg:hidden">
         <Wordmark />
+        <div className="flex items-center gap-2"><Switches />
         <button type="button" onClick={() => setOpen(true)} aria-expanded={open}
-          className="h-11 rounded-[2px] border border-control px-4 text-sm font-medium text-ink">{t("Menu", "মেনু")}</button>
+          className="h-11 rounded-[2px] border border-control px-4 text-sm font-medium text-ink">{t("Menu", "মেনু")}</button></div>
       </header>
 
       {open && (

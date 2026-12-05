@@ -3,23 +3,22 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, type FormEvent } from "react";
 import { Button, inputCls } from "@/components/ui";
 import Mark from "@/components/Wordmark";
+import Switches from "@/components/Switches";
 import FiledInvoice from "@/components/FiledInvoice";
 import { useSystem } from "@/components/Demo";
 import { api } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
-import { isDark, setSession, toggleTheme } from "@/lib/session";
+import { setSession } from "@/lib/session";
 
 
 function Form() {
   const router = useRouter();
-  const { t, lang, setLang } = useLang();
+  const { t } = useLang();
   const next = useSearchParams().get("next") || "/";
   const [user, setUser] = useState("");
   const [pw, setPw] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [dark, setDark] = useState(false);
-  useEffect(() => setDark(isDark()), []);
   // the server may be asleep on a free host: say so and keep trying instead of failing
   const sys = useSystem();
   const waking = sys.isError || (sys.isLoading && sys.failureCount > 0);
@@ -53,12 +52,12 @@ function Form() {
     { u: "nadia", r: "clerk", name: "Nadia Rahman", role: t("Clerk. Fixes values and approves invoices under 10,000.", "ক্লার্ক। মান ঠিক করেন, ১০,০০০-এর কম ইনভয়েস অনুমোদন করেন।") },
     { u: "farhan", r: "approver", name: "Farhan Hossain", role: t("Approver and admin. Approves large invoices and new bank details, pays.", "অনুমোদনকারী ও অ্যাডমিন। বড় ইনভয়েস আর নতুন ব্যাংক তথ্য অনুমোদন করেন, পেমেন্ট দেন।") },
   ];
-  const link = "text-[13px] text-cobalt underline-offset-4 hover:underline";
 
   return (
     <div className="mx-auto flex min-h-screen max-w-[1100px] flex-col px-4 py-6 sm:px-8">
       <header className="flex items-start justify-between">
         <Mark size="lg" />
+        <Switches />
       </header>
 
       <div className="my-auto grid items-center gap-x-16 gap-y-12 py-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
@@ -115,10 +114,6 @@ function Form() {
         <FiledInvoice />
       </div>
 
-      <footer className="flex flex-wrap gap-x-5 gap-y-2 border-t border-rule pt-4">
-        <button type="button" className={link} onClick={() => setDark(toggleTheme())}>{dark ? t("Light theme", "লাইট থিম") : t("Dark theme", "ডার্ক থিম")}</button>
-        <button type="button" className={link} lang={lang === "bn" ? "en" : "bn"} onClick={() => setLang(lang === "bn" ? "en" : "bn")}>{lang === "bn" ? "English" : "বাংলা"}</button>
-      </footer>
     </div>
   );
 }

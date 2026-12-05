@@ -35,7 +35,7 @@ Every extracted value points to the line it came from on the page. If the system
 
 **Extracting invoices**
 - Invoice number, dates, supplier, customer, PO number, currency, subtotal, tax, discount, shipping, total, line items and tax lines
-- The model must quote the line each value came from; code checks that the quote and the number are really on the page
+- The model must quote the line each value came from; code checks that the quote and the number are on the page
 - Several invoices in one PDF are split into separate records
 - Spreadsheets: ledger-style sheets are mapped once and every row is parsed in code, so a long sheet never goes to the LLM row by row
 - A spreadsheet is a list of invoices, a payment ledger or a list of purchase orders, guessed from its headers or chosen on upload; ledger and PO rows are reference data, never reviewed
