@@ -299,12 +299,15 @@ def test_bulk_approval_follows_the_single_approval_rules(client, H, users_and_lo
     clerk, boss = users_and_login
     from app.core.config import get_settings
     made = []
-    for seed in (880, 881, 884, 885):
-        p, _ = pdf(tmp_path, seed)
+    # fixed supplier names: a random one can come out a letter or two from a supplier
+    # an earlier test approved, and that lookalike error would block the small invoice
+    names = {880: "Kestrel Paper Ltd", 881: "Orchard Lane Print Ltd", 884: "Tamarind Freight Ltd", 885: "Quayside Office Supply Ltd"}
+    for seed, name in names.items():
+        p, _ = pdf(tmp_path, seed, supplier_name=name)
         made.append(invoice(client, boss, up(client, boss, p)["document_id"]))
     made.sort(key=lambda i: float(i["total"]))
     small, big = made[0], made[-1]
-    p, _ = pdf(tmp_path, 882, printed_total="3.00")
+    p, _ = pdf(tmp_path, 882, supplier_name="Harbour Sign Works Ltd", printed_total="3.00")
     broken = invoice(client, boss, up(client, boss, p)["document_id"])
     assert any(f["severity"] in ("error", "critical") for f in broken["findings_list"])
     s = get_settings()
