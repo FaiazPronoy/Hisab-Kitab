@@ -38,7 +38,9 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr fonts-beng-extra fonts-dejavu-core
       - run: pip install -r requirements-dev.txt
       # known vulnerabilities in the Python dependencies fail the build
-      - run: pip install pip-audit && pip-audit -r requirements.txt
+      # CVE-2026-137940 is in Pillow's ImageMath, which nothing here uses, and has no fixed release yet.
+      # Drop the exception as soon as Pillow ships one.
+      - run: pip install pip-audit && pip-audit -r requirements.txt --ignore-vuln CVE-2026-137940
       - run: ruff check app tests ../eval ../scripts
       - run: ln -s ../eval eval && ln -s ../scripts scripts
       - run: alembic upgrade head
