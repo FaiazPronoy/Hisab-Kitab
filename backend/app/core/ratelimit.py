@@ -1,5 +1,6 @@
 import hmac
 
+from limits import parse
 from slowapi import Limiter
 from slowapi.util import get_remote_address
 
@@ -19,3 +20,16 @@ def client_key(request) -> str:
 
 
 limiter = Limiter(key_func=client_key, default_limits=["600/minute"])
+
+ACCOUNT_TRIES = parse("10 per 15 minutes")
+
+
+def take_account_try(username: str) -> bool:
+    """Counts a sign-in try against the account itself, so guesses from many
+    addresses do not add up. Counted before the password is checked, and for
+    names nobody has too, so the lock does not tell which accounts exist."""
+    return limiter.limiter.hit(ACCOUNT_TRIES, "login-account", username)
+
+
+def forgive_account(username: str) -> None:
+    limiter.limiter.clear(ACCOUNT_TRIES, "login-account", username)

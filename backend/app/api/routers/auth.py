@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import Actor, get_actor, not_in_demo
 from app.core.auth import check_password, hash_password, make_token
 from app.core.config import get_settings
-from app.core.ratelimit import limiter
+from app.core.ratelimit import forgive_account, limiter, take_account_try
 from app.db.models import User
 from app.db.session import get_db
 
@@ -21,10 +21,14 @@ class LoginIn(BaseModel):
 @router.post("/auth/login")
 @limiter.limit(lambda: get_settings().login_rate_limit)
 def login(request: Request, body: LoginIn, db: Session = Depends(get_db)):
-    """Guessing passwords is slowed by scrypt and by a per-visitor limit on tries."""
-    u = db.scalar(select(User).where(User.username == body.username.strip().lower()))
+    """Guessing passwords is slowed by scrypt, a per-visitor limit and a per-account limit on tries."""
+    username = body.username.strip().lower()
+    if not take_account_try(username):
+        raise HTTPException(429, "Too many wrong passwords for this account. Try again in 15 minutes.")
+    u = db.scalar(select(User).where(User.username == username))
     if not check_password(body.password, u.password_hash if u else None) or not u:
         raise HTTPException(401, "Wrong username or password.")
+    forgive_account(username)
     if not u.active:
         raise HTTPException(401, "This account is disabled. Ask an admin.")
     return {"token": make_token(u.id, u.password_hash),
@@ -73,8 +77,11 @@ def change_password(request: Request, body: PasswordIn, db: Session = Depends(ge
     u = db.get(User, actor.user_id) if actor.user_id is not None else None
     if u is None:
         raise HTTPException(404, "This session has no account.")
+    if not take_account_try(u.username):
+        raise HTTPException(429, "Too many wrong passwords for this account. Try again in 15 minutes.")
     if not check_password(body.current, u.password_hash):
         raise HTTPException(403, "The current password is wrong.")
+    forgive_account(u.username)
     u.password_hash = hash_password(body.new)
     db.commit()
     return {"token": make_token(u.id, u.password_hash)}

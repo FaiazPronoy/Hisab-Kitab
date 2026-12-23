@@ -42,7 +42,7 @@ Each line has a test in `backend/tests/integration/test_hardening.py` unless it 
 | A04 Insecure design | The model never decides money: every value must be found on its page, payments count as paid only when the bank confirms, and reconciliation never guesses |
 | A05 Security misconfiguration | Headers above; `.env.example` ships no real secrets; the API docs page (`/docs`) is public on the API port, so production should keep the API port private and expose only the web app |
 | A06 Vulnerable components | Dependency audits in CI (above); images pinned by tag |
-| A07 Identification and authentication failures | Constant-time comparisons for the key, tokens and passwords; an unknown user takes as long as a wrong password; disabled accounts are refused; sign-in tries are limited |
+| A07 Identification and authentication failures | Constant-time comparisons for the key, tokens and passwords; an unknown user takes as long as a wrong password; disabled accounts are refused; sign-in tries are limited per visitor, and wrong passwords per account (10 in 15 minutes, `core/ratelimit.py`) |
 | A08 Software and data integrity failures | Payment history is append-only (a database trigger refuses UPDATE, DELETE and TRUNCATE) and chained with SHA-256; `/payment-events/verify` walks the chain. No pickle or other unsafe deserialisation of uploads |
 | A09 Logging and monitoring failures | JSON logs with a request id and job id on every line and only whitelisted keys, so document text, values, bank accounts and secrets are not logged (`core/logging.py`). Prometheus metrics and alert rules in `ops/prometheus` |
 | A10 Server-side request forgery | The app fetches no URL taken from user input. The mailbox host comes from the environment only |

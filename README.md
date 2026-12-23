@@ -302,7 +302,7 @@ Health and monitoring: `/health` answers when the process is up, `/ready` when t
 
 ## Tests
 
-- `make test` runs **397 tests** against a real PostgreSQL, with Celery tasks run inline
+- `make test` runs **399 tests** against a real PostgreSQL, with Celery tasks run inline
 - They cover file checks, OCR fallbacks, spreadsheet parsing, extraction and grounding, every validation rule at its tolerance, duplicates, reconciliation, the API, corrections and audit, reprocessing failed pages, recovery of stuck jobs and broken LLM answers
 - And the review side: sign-in and roles, the approval limit and four-eyes rule, supplier memory, changed bank details, ledger and invoice-list sheets, purchase order matching, and payment files checked against the pain.001 structure
 - And the product around it: Bangladeshi amounts, Bangla digits, BIN and Mushak 6.3 checks, supplier files, what is due, payment runs from plan to bank confirmation, the payment state machine and its hash-chained log, two requests at once, migration up and down with old data, Tally and CSV export that balances, notes with mentions, people and personal limits, the inbox folder and mailbox, and bulk approval under the same rules

@@ -68,3 +68,31 @@ def test_sign_in_tries_are_limited(client, H, monkeypatch):
     codes = [client.post("/api/v1/auth/login", headers={**H, "X-Client-IP": "203.0.113.9"},
                          json={"username": "nobody", "password": "wrong"}).status_code for _ in range(5)]
     assert codes[:3] == [401, 401, 401] and codes[3:] == [429, 429]
+
+
+def test_one_account_is_locked_whatever_address_the_guesses_come_from(client, H, db_ready):
+    from scripts.create_user import ensure_user
+    ensure_user("lockme", "Lock Me", "approver", "right-password")
+
+    def sign_in(n, password, who="lockme"):
+        return client.post("/api/v1/auth/login", headers={**H, "X-Client-IP": f"198.51.100.{n}"},
+                           json={"username": who, "password": password}).status_code
+
+    # a right password gives the tries back
+    assert [sign_in(n, "wrong") for n in range(9)] == [401] * 9
+    assert sign_in(50, "right-password") == 200
+    assert [sign_in(n, "wrong") for n in range(12)] == [401] * 10 + [429] * 2
+    assert sign_in(60, "right-password") == 429
+    # a name nobody has is locked the same way, and other people are not touched
+    assert [sign_in(n, "wrong", "no-such-person") for n in range(11)] == [401] * 10 + [429]
+    ensure_user("other", "Other", "clerk", "other-password")
+    assert sign_in(70, "other-password", "other") == 200
+
+
+def test_a_borrowed_session_cannot_guess_the_password_without_end(client, H, db_ready):
+    from scripts.create_user import ensure_user
+    ensure_user("borrowed", "Borrowed", "clerk", "right-password")
+    r = client.post("/api/v1/auth/login", headers=H, json={"username": "borrowed", "password": "right-password"})
+    me = {**H, "Authorization": f"Bearer {r.json()['token']}"}
+    codes = [client.post("/api/v1/auth/password", headers=me, json={"current": "wrong", "new": "another-password"}).status_code for _ in range(12)]
+    assert codes == [403] * 10 + [429] * 2
