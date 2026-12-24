@@ -95,6 +95,11 @@ body {
   font-family: var(--font-sans);
 }
 
+/* a text link in a table row is only as tall as its letters: widen the tap area, not the row */
+@layer base {
+  td a { padding-block: 4px; }
+}
+
 /* tight tracking suits Latin letters; Bangla letters run into each other */
 html[lang="bn"] :is(h1, h2, h3, p, span, a, button, label) {
   letter-spacing: 0;

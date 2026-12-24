@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import Mark from "@/components/Wordmark";
 import Switches from "@/components/Switches";
-import { useLang } from "@/lib/i18n";
+import { bnNum, useLang } from "@/lib/i18n";
 import { signOut, type Session } from "@/lib/session";
 
 type Item = { href: string; label: [string, string]; count?: "review" | "overdue" | "mentions"; admin?: boolean };
@@ -53,7 +53,7 @@ function Links({ session, onPick }: { session: Session; onPick?: () => void }) {
   const on = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
   const m = useQuery({ queryKey: ["metrics"], queryFn: () => api<any>("/metrics/summary"), refetchInterval: 15000 });
   const counts: Record<string, number | undefined> = { review: m.data?.needs_review, overdue: m.data?.overdue };
-  const { t } = useLang();
+  const { t, lang } = useLang();
   return (
     <nav aria-label={t("Main", "প্রধান")}>
       {GROUPS.filter((g) => g.links.some((l) => !l.admin || session.is_admin)).map((g) => (
@@ -71,8 +71,8 @@ function Links({ session, onPick }: { session: Session; onPick?: () => void }) {
                     {t(l.label[0], l.label[1])}
                     {n && l.count ? (
                       <span className={clsx("num ml-auto text-xs font-semibold", l.count === "review" ? "text-review" : "text-failed")}
-                        title={`${n} ${t(COUNT_WORD[l.count][0], COUNT_WORD[l.count][1])}`}>
-                        {n}<span className="sr-only"> {t(COUNT_WORD[l.count][0], COUNT_WORD[l.count][1])}</span>
+                        title={`${bnNum(n, lang)} ${t(COUNT_WORD[l.count][0], COUNT_WORD[l.count][1])}`}>
+                        {bnNum(n, lang)}<span className="sr-only"> {t(COUNT_WORD[l.count][0], COUNT_WORD[l.count][1])}</span>
                       </span>
                     ) : null}
                   </Link>
@@ -117,7 +117,7 @@ export default function Nav({ session }: { session: Session }) {
 
   return (
     <>
-      <aside className="spine fixed inset-y-0 left-0 z-20 hidden w-60 flex-col overflow-y-auto border-r border-rule bg-back py-6 pl-4 lg:flex">
+      <aside className="spine fixed inset-y-0 left-0 z-20 hidden w-60 flex-col overflow-x-hidden overflow-y-auto border-r border-rule bg-back py-6 pl-4 lg:flex">
         <div className="flex items-center justify-between pr-3"><Wordmark className="pl-3" /><Switches /></div>
         <div className="mt-10 flex-1"><Links session={session} /></div>
         <div className="pr-4 pl-3"><Me session={session} /></div>

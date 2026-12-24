@@ -61,11 +61,12 @@ const FIELDS: Record<string, [string, string]> = {
   tax: ["Tax", "ট্যাক্স"], total: ["Total", "মোট"], bank_account: ["Bank account", "ব্যাংক অ্যাকাউন্ট"], status: ["Status", "অবস্থা"],
   payment: ["Payment", "পেমেন্ট"], supplier_bin: ["Seller BIN", "বিক্রেতার BIN"], note: ["Note", "নোট"],
 };
+const LINE_FIELDS_BN: Record<string, string> = { description: "বিবরণ", quantity: "পরিমাণ", unit_price: "একক দাম", amount: "লাইনের মোট", tax_rate: "ট্যাক্সের হার" };
 export function fieldLabel(k: string, lang: Lang) {
   const f = FIELDS[k];
   if (f) return lang === "bn" ? f[1] : f[0];
   const m = k.match(/^line_items\[(\d+)\]\.(\w+)$/);
-  if (m) return lang === "bn" ? `লাইন ${+m[1] + 1}: ${m[2].replace("_", " ")}` : `Line ${+m[1] + 1}: ${m[2].replace("_", " ")}`;
+  if (m) return lang === "bn" ? `লাইন ${bnNum(+m[1] + 1, lang)}: ${LINE_FIELDS_BN[m[2]] ?? m[2].replace("_", " ")}` : `Line ${+m[1] + 1}: ${m[2].replace("_", " ")}`;
   return k.charAt(0).toUpperCase() + k.slice(1).replaceAll("_", " ");
 }
 
